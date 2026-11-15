@@ -2634,9 +2634,7 @@ function WorkspaceContent() {
                                         {hasUnseenChangelog && (
                                             <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
                                         )}
-                                        <span className="text-[11px] text-[#8a8a94] dark:text-[#71717a]" aria-hidden="true">
-                                            →
-                                        </span>
+                                        <ChevronRight className="w-3.5 h-3.5 text-[#8a8a94] dark:text-[#71717a] shrink-0" aria-hidden="true" />
                                     </span>
                                 </button>
                                 <button
@@ -2844,9 +2842,7 @@ function WorkspaceContent() {
                                 {hasUnseenChangelog && (
                                     <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
                                 )}
-                                <span className="text-[11px] text-[#8a8a94] dark:text-[#71717a]" aria-hidden="true">
-                                    →
-                                </span>
+                                <ChevronRight className="w-3.5 h-3.5 text-[#8a8a94] dark:text-[#71717a] shrink-0" aria-hidden="true" />
                             </span>
                         </button>
                     </div>
