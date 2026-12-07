@@ -153,6 +153,34 @@
     transform: translateY(1px);
   }
 
+  /* Primary action button in KRSlab blueprint pen ink */
+  .btn-tactile-ink {
+    background: linear-gradient(180deg, #35589e 0%, #26427a 100%);
+    border: 1px solid #1e3563;
+    box-shadow: 0 1px 3px rgba(30, 53, 99, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    color: #ffffff;
+  }
+
+  .btn-tactile-ink:hover {
+    background: linear-gradient(180deg, #3f66b3 0%, #2c4c8c 100%);
+  }
+
+  .btn-tactile-ink:active {
+    box-shadow: inset 0 2px 4px rgba(15, 28, 56, 0.35);
+    transform: translateY(1px);
+  }
+
+  .dark .btn-tactile-ink {
+    background: linear-gradient(180deg, #4b74c4 0%, #375ca6 100%);
+    border: 1px solid #5a84d6;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+    color: #ffffff;
+  }
+
+  .dark .btn-tactile-ink:hover {
+    background: linear-gradient(180deg, #5680d1 0%, #3f66b3 100%);
+  }
+
   .btn-tactile-light {
     background: linear-gradient(180deg, #ffffff 0%, #f7f7f5 100%);
     box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), inset 0 1px 0 #ffffff;

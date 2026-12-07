@@ -387,9 +387,9 @@ export function ViewClient({ initialPayload }: { initialPayload?: SharePayload |
                         type="button"
                         onClick={handleCopyPlanToWorkspace}
                         disabled={isImporting}
-                        className="btn-tactile-dark text-white px-3 sm:px-3.5 py-1.5 rounded-lg text-[13px] font-medium flex items-center gap-1.5 transition-all disabled:opacity-50"
+                        className="btn-tactile-ink px-3 sm:px-3.5 py-1.5 rounded-lg text-[13px] font-medium flex items-center gap-1.5 transition-all disabled:opacity-50 cursor-pointer"
                     >
-                        <Copy className="w-3.5 h-3.5" />
+                        <Copy className="w-3.5 h-3.5 shrink-0" />
                         <span>{language === "id" ? "Salin ke Ruang Kerja" : "Copy to Workspace"}</span>
                     </button>
 
