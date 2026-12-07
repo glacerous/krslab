@@ -10,7 +10,7 @@ const loadSharePayload = cache(async (id: string): Promise<SharePayload | null> 
     if (!raw) return null;
     try {
         const parsed = JSON.parse(raw);
-        if (!parsed || parsed.v !== 1 || (parsed.t !== "plan" && parsed.t !== "workspace")) {
+        if (!parsed || parsed.v !== 1 || (parsed.t !== "plan" && parsed.t !== "workspace" && parsed.t !== "catalog")) {
             return null;
         }
         return parsed as SharePayload;
@@ -37,6 +37,29 @@ export async function generateMetadata({ params }: { params: { id: string } }): 
                 card: "summary_large_image",
                 title: "Jadwal KRS | KRSlab",
                 description: "Lihat jadwal kuliah mingguan atau salin ke ruang kerjamu di KRSlab.",
+                images: ["/share-og.png"]
+            }
+        };
+    }
+
+    if (payload.t === "catalog") {
+        const totalClasses = payload.subjects.reduce((sum, s) => sum + (s.classes?.length || 0), 0);
+        const title = `Daftar Matkul ${payload.name} (${payload.subjects.length} Matkul) | KRSlab`;
+        const description = `${payload.subjects.length} mata kuliah · ${totalClasses} kelas. Tinggal pilih kelas & susun jadwal KRS tanpa perlu impor tabel lagi.`;
+        return {
+            title,
+            description,
+            openGraph: {
+                title,
+                description,
+                type: "website",
+                siteName: "KRSlab",
+                images: [{ url: "/share-og.png", width: 1200, height: 630, alt: title }]
+            },
+            twitter: {
+                card: "summary_large_image",
+                title,
+                description,
                 images: ["/share-og.png"]
             }
         };

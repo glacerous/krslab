@@ -66,6 +66,7 @@ export const CoursePanel = memo(function CoursePanel({
 }: CoursePanelProps) {
     const toggleSubjectInPlan = useAppStore((state) => state.toggleSubjectInPlan);
     const removeSubjectFromPlan = useAppStore((state) => state.removeSubjectFromPlan);
+    const updatePlan = useAppStore((state) => state.updatePlan);
     const setSelectedClassForSubject = useAppStore((state) => state.setSelectedClassForSubject);
     const toggleFreezeSubject = useAppStore((state) => state.toggleFreezeSubject);
     const setPreviewOverride = useAppStore((state) => state.setPreviewOverride);
@@ -454,12 +455,16 @@ export const CoursePanel = memo(function CoursePanel({
                                         onMouseLeave={() => onHoverSubject?.(null)}
                                         className={cn(
                                             "flex items-center gap-3 p-2 rounded-xl cursor-pointer transition-all hover:bg-neutral-100/70 dark:hover:bg-white/[0.04]",
-                                            isExpanded && "bg-neutral-100/60 dark:bg-white/[0.06]"
+                                            isExpanded && "bg-neutral-100/60 dark:bg-white/[0.06]",
+                                            isConflicting && "bg-rose-50/70 dark:bg-rose-950/30 ring-1 ring-inset ring-rose-200/80 dark:ring-rose-500/30"
                                         )}
                                         onClick={() => setExpandedSubjectId(isExpanded ? null : sub.subjectId)}
                                     >
                                         {/* Handwritten Doodle Index Number (01, 02, ...) */}
-                                        <span className="font-doodle text-[18px] font-bold text-[#5b82a6] dark:text-[#7dd3fc] w-6 shrink-0 tabular-nums select-none leading-none">
+                                        <span className={cn(
+                                            "font-doodle text-[18px] font-bold w-6 shrink-0 tabular-nums select-none leading-none",
+                                            isConflicting ? "text-rose-600 dark:text-rose-400" : "text-[#5b82a6] dark:text-[#7dd3fc]"
+                                        )}>
                                             {indexNumber}
                                         </span>
 
@@ -470,9 +475,16 @@ export const CoursePanel = memo(function CoursePanel({
                                                 <h4 className="text-[13.5px] font-medium text-[#141413] dark:text-[#f4f4f6] truncate leading-tight">
                                                     {sub.name}
                                                 </h4>
-                                                <span className="font-doodle text-[15px] font-bold text-[#6e6e77] dark:text-[#a1a1aa] shrink-0 leading-none">
-                                                    {sub.sks} sks
-                                                </span>
+                                                <div className="flex items-center gap-1.5 shrink-0">
+                                                    {isConflicting && (
+                                                        <span className="px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 text-[9.5px] font-semibold uppercase tracking-wide leading-none">
+                                                            {language === "id" ? "Bentrok" : "Clash"}
+                                                        </span>
+                                                    )}
+                                                    <span className="font-doodle text-[15px] font-bold text-[#6e6e77] dark:text-[#a1a1aa] leading-none">
+                                                        {sub.sks} sks
+                                                    </span>
+                                                </div>
                                             </div>
 
                                             {/* Row 2: Inline Section Badge + Day & Time + Actions */}
@@ -522,8 +534,22 @@ export const CoursePanel = memo(function CoursePanel({
                                                     <button
                                                         type="button"
                                                         onClick={() => {
+                                                            const prevSelected = [...(plan.selectedSubjectIds ?? [])];
+                                                            const prevMapping = { ...(plan.selectedClassBySubjectId ?? {}) };
+                                                            const prevFrozen = [...(plan.frozenSubjectIds ?? [])];
                                                             removeSubjectFromPlan(plan.id, sub.subjectId);
-                                                            toast.info(`Removed ${sub.name}`);
+                                                            toast.info(language === "id" ? `Menghapus ${sub.name}` : `Removed ${sub.name}`, {
+                                                                action: {
+                                                                    label: language === "id" ? "Urungkan" : "Undo",
+                                                                    onClick: () => {
+                                                                        updatePlan(plan.id, {
+                                                                            selectedSubjectIds: prevSelected,
+                                                                            selectedClassBySubjectId: prevMapping,
+                                                                            frozenSubjectIds: prevFrozen
+                                                                        });
+                                                                    }
+                                                                }
+                                                            });
                                                         }}
                                                         className="p-1 rounded text-[#6e6e77] dark:text-[#a1a1aa] hover:text-rose-600 dark:hover:text-rose-400 hover:bg-neutral-200/50 dark:hover:bg-white/[0.08] transition-colors"
                                                         title="Remove course"

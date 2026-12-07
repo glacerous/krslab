@@ -12,7 +12,7 @@ export async function POST(req: Request) {
         }
 
         const parsed = JSON.parse(raw);
-        if (!parsed || parsed.v !== 1 || (parsed.t !== "plan" && parsed.t !== "workspace")) {
+        if (!parsed || parsed.v !== 1 || (parsed.t !== "plan" && parsed.t !== "workspace" && parsed.t !== "catalog")) {
             return NextResponse.json({ error: "Invalid share payload" }, { status: 400 });
         }
 

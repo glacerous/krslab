@@ -20,6 +20,8 @@ const DAYS: Day[] = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
 
 export function RulesLab({ isOpen, onClose, rules, onUpdateRules, onGenerate }: RulesLabProps) {
     const listRef = useRef<HTMLDivElement>(null);
+    const language = useAppStore((state) => state.language);
+    const isId = language === "id";
 
     const toggleRule = (id: string) => {
         onUpdateRules(rules.map((r) => (r.id === id ? { ...r, enabled: !r.enabled } : r)));
@@ -103,10 +105,10 @@ export function RulesLab({ isOpen, onClose, rules, onUpdateRules, onGenerate }: 
                         <div className="p-5 px-6 border-b border-[#e6e6e3] dark:border-[#2e2e34] flex items-center justify-between bg-[#fbfbfa] dark:bg-[#18181b] shrink-0">
                             <div>
                                 <h2 className="text-[16px] font-semibold text-[#141413] dark:text-[#f4f4f6] tracking-tight">
-                                    Rules & Preferences
+                                    {isId ? "Aturan & Preferensi" : "Rules & Preferences"}
                                 </h2>
                                 <p className="text-[12px] text-[#6e6e77] dark:text-[#a1a1aa] mt-0.5">
-                                    Configure solver schedule constraints
+                                    {isId ? "Atur batasan untuk penyusun jadwal otomatis" : "Configure solver schedule constraints"}
                                 </p>
                             </div>
                             <button
@@ -123,7 +125,7 @@ export function RulesLab({ isOpen, onClose, rules, onUpdateRules, onGenerate }: 
                             {rules.length === 0 ? (
                                 <div className="py-8 px-4 flex flex-col items-center justify-center border border-dashed border-[#e6e6e3] dark:border-[#2e2e34] rounded-2xl text-center bg-[#fafaf9]/70 dark:bg-[#18181b]/70 space-y-2">
                                     <p className="font-doodle text-[17px] font-bold text-[#6e6e77] dark:text-[#a1a1aa] leading-snug max-w-[240px]">
-                                        no rules yet, add one below to filter schedules
+                                        {isId ? "belum ada aturan, tambah di bawah untuk saring jadwal" : "no rules yet, add one below to filter schedules"}
                                     </p>
                                     <svg className="w-5 h-6 text-[#5b82a6] dark:text-[#7dd3fc] stroke-current fill-none stroke-[2] translate-y-1" viewBox="0 0 20 24">
                                         <path d="M10 2 L10 20" strokeLinecap="round" />
@@ -146,34 +148,34 @@ export function RulesLab({ isOpen, onClose, rules, onUpdateRules, onGenerate }: 
                             <div className="pt-4 border-t border-[#e6e6e3] dark:border-[#2e2e34] space-y-2.5">
                                 <div className="flex items-center justify-between">
                                     <span className="font-doodle text-[19px] font-bold text-[#5b82a6] dark:text-[#7dd3fc] select-none">
-                                        add a rule
+                                        {isId ? "tambah aturan" : "add a rule"}
                                     </span>
                                     <span className="text-[11px] font-mono text-[#a1a1aa]">
-                                        tap to add / focus
+                                        {isId ? "klik untuk tambah" : "tap to add / focus"}
                                     </span>
                                 </div>
                                 <div className="grid grid-cols-2 gap-2">
                                     <AddRuleButton
                                         num="01"
-                                        label="No free day / Ban day"
+                                        label={isId ? "Hari libur / Blokir hari" : "Day off / Ban day"}
                                         isActive={rules.some((r) => r.type === "noDay" && r.enabled)}
                                         onClick={() => addOrFocusRule("noDay")}
                                     />
                                     <AddRuleButton
                                         num="02"
-                                        label="Time window"
+                                        label={isId ? "Rentang jam kuliah" : "Time window"}
                                         isActive={rules.some((r) => r.type === "timeWindow" && r.enabled)}
                                         onClick={() => addOrFocusRule("timeWindow")}
                                     />
                                     <AddRuleButton
                                         num="03"
-                                        label="Max days on campus"
+                                        label={isId ? "Maks hari ke kampus" : "Max days on campus"}
                                         isActive={rules.some((r) => r.type === "maxDaysPerWeek" && r.enabled)}
                                         onClick={() => addOrFocusRule("maxDaysPerWeek")}
                                     />
                                     <AddRuleButton
                                         num="04"
-                                        label="Max gap between classes"
+                                        label={isId ? "Maks jeda antar kelas" : "Max gap between classes"}
                                         isActive={rules.some((r) => r.type === "maxGap" && r.enabled)}
                                         onClick={() => addOrFocusRule("maxGap")}
                                     />
@@ -187,7 +189,7 @@ export function RulesLab({ isOpen, onClose, rules, onUpdateRules, onGenerate }: 
                                 onClick={onGenerate}
                                 className="w-full btn-tactile-dark py-2.5 rounded-xl font-medium text-[13px] text-white flex items-center justify-center gap-2 select-none"
                             >
-                                <span>Run Auto-Schedule</span>
+                                <span>{isId ? "Jalankan Auto-Schedule" : "Run Auto-Schedule"}</span>
                                 <ArrowRight className="w-3.5 h-3.5" />
                             </button>
                         </div>

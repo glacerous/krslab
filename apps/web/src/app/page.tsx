@@ -51,7 +51,7 @@ import { BrandLogo } from "@/components/BrandLogo";
 import { getTranslation } from "@/lib/i18n";
 import { switchThemeWithTransition, switchLanguageWithTransition } from "@/lib/theme-transition";
 import { buildKrsChecklistText, buildScheduleIcs, getScheduledItems } from "@/lib/export-schedule";
-import { createShortPlanShareUrl, createShortWorkspaceShareUrl, copyTextToClipboard } from "@/lib/share";
+import { createShortPlanShareUrl, createShortWorkspaceShareUrl, createShortCatalogShareUrl, copyTextToClipboard } from "@/lib/share";
 import { useOnboarding } from "@/lib/onboarding/useOnboarding";
 import { IntroCard } from "@/components/onboarding/IntroCard";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -170,6 +170,18 @@ function WorkspaceContent() {
         if (params.get("from") !== "shared") return;
 
         const rawAction = params.get("action");
+        if (rawAction === "catalog") {
+            const name = params.get("name") || undefined;
+            setHasCompletedWelcome(true);
+            setActiveTab("catalog");
+            toast.success(
+                language === "id"
+                    ? `Katalog "${name || "Prodi"}" siap! Pilih matkulmu di panel kiri.`
+                    : `Catalog "${name || "Course"}" ready! Pick your courses on the left.`
+            );
+            window.history.replaceState({}, "", window.location.pathname);
+            return;
+        }
         const action: "new" | "copied" | "workspace" =
             rawAction === "copied" ? "copied" : rawAction === "workspace" ? "workspace" : "new";
         const name = params.get("name") || undefined;
@@ -411,6 +423,8 @@ function WorkspaceContent() {
 
     // Single-Candidate Preview State (do not overwrite plan until explicitly accepted)
     const [previewMapping, setPreviewMapping] = useState<Record<string, string> | null>(null);
+    const [previewHistory, setPreviewHistory] = useState<Record<string, string>[]>([]);
+    const [previewHistoryIdx, setPreviewHistoryIdx] = useState(-1);
 
     // Grid focused subject (for interactive tour & direct manipulation)
     const [gridFocusedSubjectId, setGridFocusedSubjectId] = useState<string | null>(null);
@@ -982,7 +996,13 @@ function WorkspaceContent() {
         const result = generateCandidateSchedule(activePlan.id, currentlyDisplayed);
 
         if (result.success && result.candidate) {
-            setPreviewMapping(result.candidate);
+            const candidate = result.candidate;
+            setPreviewMapping(candidate);
+            setPreviewHistory((prev) => {
+                const next = [...prev.slice(0, previewHistoryIdx + 1), candidate];
+                setPreviewHistoryIdx(next.length - 1);
+                return next;
+            });
             toast.dismiss("solver-toast");
         } else {
             setSolverDiagnostics({
@@ -997,21 +1017,66 @@ function WorkspaceContent() {
                     : "Try adjusting or relaxing your active rules."
             });
         }
-    }, [activePlan, isGenerating, generateCandidateSchedule, previewMapping]);
+    }, [activePlan, isGenerating, generateCandidateSchedule, previewMapping, previewHistoryIdx]);
 
-    // Handler: Explicitly Accept Candidate Preview
+    const handleStepPreviewHistory = useCallback((delta: -1 | 1) => {
+        const nextIdx = previewHistoryIdx + delta;
+        if (nextIdx < 0 || nextIdx >= previewHistory.length) return;
+        setPreviewHistoryIdx(nextIdx);
+        setPreviewMapping(previewHistory[nextIdx] ?? null);
+    }, [previewHistory, previewHistoryIdx]);
+
+    // Handler: Explicitly Accept Candidate Preview (with 1-click Undo)
     const handleAcceptPreview = useCallback(() => {
         if (!activePlan || !previewMapping) return;
-        updatePlan(activePlan.id, { selectedClassBySubjectId: previewMapping });
+        const planId = activePlan.id;
+        const previousMapping = { ...activePlan.selectedClassBySubjectId };
+        updatePlan(planId, { selectedClassBySubjectId: previewMapping });
         setPreviewMapping(null);
-        toast.success("Schedule applied", { id: "preview-action" });
-    }, [activePlan, previewMapping, updatePlan]);
+        setPreviewHistory([]);
+        setPreviewHistoryIdx(-1);
+        toast.success(language === "id" ? "Jadwal diterapkan" : "Schedule applied", {
+            id: "preview-action",
+            action: {
+                label: language === "id" ? "Urungkan" : "Undo",
+                onClick: () => {
+                    updatePlan(planId, { selectedClassBySubjectId: previousMapping });
+                    toast.info(language === "id" ? "Jadwal sebelumnya dikembalikan" : "Previous schedule restored");
+                }
+            }
+        });
+    }, [activePlan, previewMapping, updatePlan, language]);
 
     // Handler: Explicitly Discard/Cancel Candidate Preview
     const handleCancelPreview = useCallback(() => {
         setPreviewMapping(null);
-        toast.info("Preview discarded", { id: "preview-action" });
-    }, []);
+        setPreviewHistory([]);
+        setPreviewHistoryIdx(-1);
+        toast.info(language === "id" ? "Pratinjau dibatalkan" : "Preview discarded", { id: "preview-action" });
+    }, [language]);
+
+    // Handler: Remove subject from grid drag-to-trash with 1-click Undo
+    const handleRemoveSubjectWithUndo = useCallback((subjectId: string) => {
+        if (!activePlan) return;
+        const planId = activePlan.id;
+        const prevSelectedIds = [...(activePlan.selectedSubjectIds ?? [])];
+        const prevMapping = { ...(activePlan.selectedClassBySubjectId ?? {}) };
+        const prevFrozen = [...(activePlan.frozenSubjectIds ?? [])];
+        const subName = activeDatasource?.subjects.find((s) => s.subjectId === subjectId)?.name || "Course";
+        removeSubjectFromPlan(planId, subjectId);
+        toast.info(language === "id" ? `Menghapus ${subName}` : `Removed ${subName}`, {
+            action: {
+                label: language === "id" ? "Urungkan" : "Undo",
+                onClick: () => {
+                    updatePlan(planId, {
+                        selectedSubjectIds: prevSelectedIds,
+                        selectedClassBySubjectId: prevMapping,
+                        frozenSubjectIds: prevFrozen
+                    });
+                }
+            }
+        });
+    }, [activePlan, activeDatasource?.subjects, removeSubjectFromPlan, updatePlan, language]);
 
     // Keep shuffle/preview mapping synchronized when courses are added or removed from sidebar/grid
     useEffect(() => {
@@ -1082,6 +1147,12 @@ function WorkspaceContent() {
                 } else if (e.code === "Space") {
                     e.preventDefault();
                     handleGenerateOrShuffle();
+                } else if (e.key === "ArrowLeft") {
+                    e.preventDefault();
+                    handleStepPreviewHistory(-1);
+                } else if (e.key === "ArrowRight") {
+                    e.preventDefault();
+                    handleStepPreviewHistory(1);
                 } else if (e.key === "Escape") {
                     e.preventDefault();
                     handleCancelPreview();
@@ -1096,7 +1167,7 @@ function WorkspaceContent() {
 
         window.addEventListener("keydown", handleKeyDown);
         return () => window.removeEventListener("keydown", handleKeyDown);
-    }, [previewMapping, handleAcceptPreview, handleGenerateOrShuffle, handleCancelPreview]);
+    }, [previewMapping, handleAcceptPreview, handleGenerateOrShuffle, handleCancelPreview, handleStepPreviewHistory]);
 
     const backupFileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -1218,6 +1289,75 @@ function WorkspaceContent() {
         }
     };
 
+    // Handler: Copy Shareable Course Catalog Link (1 komting imports -> whole class uses)
+    const handleShareCatalog = async (ds = activeDatasource) => {
+        setIsExportMenuOpen(false);
+        setIsSourceMenuOpen(false);
+        if (!ds || ds.subjects.length === 0) {
+            toast.info(language === "id" ? "Katalog masih kosong." : "Catalog is empty.");
+            return;
+        }
+        toast.loading(language === "id" ? "Membuat link daftar matkul..." : "Creating course list link...", { id: "share-catalog" });
+        try {
+            const { url } = await createShortCatalogShareUrl(window.location.origin, ds);
+            const copied = await copyTextToClipboard(url);
+            if (!copied) {
+                toast.dismiss("share-catalog");
+                window.prompt(language === "id" ? "Salin link daftar matkul ini:" : "Copy this course list link:", url);
+                return;
+            }
+            toast.success(
+                language === "id"
+                    ? `Link daftar matkul "${ds.name}" disalin! Teman tinggal pilih tanpa impor ulang.`
+                    : `Course list link for "${ds.name}" copied! Friends can pick classes right away.`,
+                { id: "share-catalog" }
+            );
+        } catch (err) {
+            console.error("Share catalog failed", err);
+            toast.error(language === "id" ? "Gagal membuat link daftar matkul" : "Failed to create course list link", { id: "share-catalog" });
+        }
+    };
+
+    // Helper: Render schedule grid to canvas with subtle bottom credit bar (only in exported PNG)
+    const renderGridPngWithCredit = async (node: HTMLElement): Promise<HTMLCanvasElement> => {
+        const htmlToImage = await import("html-to-image");
+        const isDark = theme === "dark";
+        const bg = isDark ? "#0c0c0e" : "#f9f9f8";
+        const baseCanvas = await htmlToImage.toCanvas(node, {
+            pixelRatio: 2,
+            backgroundColor: bg,
+            filter: (n: Node) => !(n as HTMLElement).classList?.contains("zoom-controls"),
+        });
+
+        const footerH = 56; // 28px at 2x pixelRatio
+        const out = document.createElement("canvas");
+        out.width = baseCanvas.width;
+        out.height = baseCanvas.height + footerH;
+        const ctx = out.getContext("2d");
+        if (!ctx) return baseCanvas;
+
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, out.width, out.height);
+        ctx.drawImage(baseCanvas, 0, 0);
+
+        // Top hairline for credit strip
+        ctx.fillStyle = isDark ? "#26262e" : "#e6e6e3";
+        ctx.fillRect(0, baseCanvas.height, out.width, 2);
+
+        // Left: Plan name + SKS | Right: krslab.vercel.app
+        ctx.font = "500 22px Inter, -apple-system, sans-serif";
+        ctx.fillStyle = isDark ? "#a1a1aa" : "#6e6e77";
+        ctx.textBaseline = "middle";
+        const midY = baseCanvas.height + footerH / 2 + 1;
+        ctx.textAlign = "left";
+        ctx.fillText(`${activePlan?.name || "Schedule"} · ${totalSks} SKS`, 28, midY);
+        ctx.textAlign = "right";
+        ctx.fillStyle = isDark ? "#f4f4f0" : "#141413";
+        ctx.fillText("krslab.vercel.app", out.width - 28, midY);
+
+        return out;
+    };
+
     // Handler: Copy Schedule Image to Clipboard
     const handleCopyImage = async () => {
         const node = document.getElementById("krs-grid-capture");
@@ -1231,12 +1371,8 @@ function WorkspaceContent() {
 
         toast.loading(language === "id" ? "Menyalin gambar..." : "Copying image...", { id: "export-copy-img" });
         try {
-            const htmlToImage = await import("html-to-image");
-            const blob = await htmlToImage.toBlob(node, {
-                pixelRatio: 2,
-                backgroundColor: "#f9f9f8",
-                filter: (n: Node) => !(n as HTMLElement).classList?.contains("zoom-controls"),
-            });
+            const canvas = await renderGridPngWithCredit(node);
+            const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
             if (!blob) throw new Error("Empty image blob");
             await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
             toast.success(language === "id" ? "Gambar jadwal disalin!" : "Schedule image copied!", { id: "export-copy-img" });
@@ -1300,15 +1436,8 @@ function WorkspaceContent() {
         toast.loading("Rendering PNG Schedule...", { id: "export-png" });
 
         try {
-            const htmlToImage = await import("html-to-image");
-            const dataUrl = await htmlToImage.toPng(node, {
-                pixelRatio: 2,
-                backgroundColor: "#f9f9f8",
-                filter: (node: Node) => {
-                    const el = node as HTMLElement;
-                    return !el.classList?.contains("zoom-controls");
-                }
-            });
+            const canvas = await renderGridPngWithCredit(node);
+            const dataUrl = canvas.toDataURL("image/png");
 
             const link = document.createElement("a");
             link.download = `KRSlab-${activePlan?.name || "Schedule"}.png`;
@@ -1515,22 +1644,30 @@ function WorkspaceContent() {
                     </div>
                 </div>
 
-                {/* 2. Center Group: [Rules 0] | [Auto-Schedule] ↖ psst */}
-                <div id="tour-solver-bar" className="order-3 lg:order-2 w-full lg:w-auto flex items-center justify-center gap-2 sm:gap-2.5 shrink-0 lg:justify-self-center pt-1.5 lg:pt-0 border-t lg:border-t-0 border-[#e6e6e3]/70 dark:border-[#26262e]/70">
-                    {/* Rules Button */}
+                {/* 2. Center Group: [Rules 0] | [Auto-Schedule] (quiets down when 0 courses selected) */}
+                <div
+                    id="tour-solver-bar"
+                    className={cn(
+                        "order-3 lg:order-2 w-full lg:w-auto flex items-center justify-center gap-1.5 sm:gap-2 shrink-0 lg:justify-self-center pt-1.5 lg:pt-0 border-t lg:border-t-0 border-[#e6e6e3]/70 dark:border-[#26262e]/70 transition-opacity",
+                        activePlan.selectedSubjectIds.length === 0 && "opacity-65 hover:opacity-100"
+                    )}
+                >
+                    {/* Rules Button (quiet ghost control so Auto-Schedule stays the single primary CTA) */}
                     <button
                         id="tour-rules-btn"
                         onClick={() => {
                             openOverlay("rules");
                             onboarding.triggerAdvancedTip();
                         }}
-                        className="btn-tactile-light px-3 py-1.5 rounded-lg text-[13px] font-medium text-[#141413] dark:text-[#f4f4f0] flex items-center gap-1.5 transition-all"
+                        className="px-2.5 py-1.5 rounded-lg text-[13px] font-medium text-[#6e6e77] dark:text-[#a1a1aa] hover:text-[#141413] dark:hover:text-[#f4f4f0] hover:bg-neutral-100/90 dark:hover:bg-[#20201e] flex items-center gap-1.5 transition-colors cursor-pointer"
                         title="Configure Solver Rules"
                     >
                         <span>{t.rules}</span>
-                        <span className="bg-neutral-200/70 dark:bg-[#2e2e2b] text-[#6e6e77] dark:text-[#a1a1aa] px-1.5 py-0.5 rounded text-[10px] font-mono leading-none">
-                            {activePlan.rules?.filter(r => r.enabled).length || 0}
-                        </span>
+                        {(activePlan.rules?.filter(r => r.enabled).length || 0) > 0 && (
+                            <span className="bg-[#141413] dark:bg-[#f4f4f0] text-white dark:text-[#141413] px-1.5 py-0.5 rounded text-[10px] font-mono leading-none">
+                                {activePlan.rules?.filter(r => r.enabled).length}
+                            </span>
+                        )}
                     </button>
 
                     {/* Auto-Schedule / Shuffle Button (Static width & position, never expands) */}
@@ -1607,6 +1744,26 @@ function WorkspaceContent() {
 
                     <span className="hidden sm:inline text-[#d8d8d4] dark:text-[#3e3e3a] text-xs select-none">·</span>
 
+                    {/* Clickable Clash Pill (when conflicts exist) */}
+                    {conflictCount > 0 && (
+                        <button
+                            type="button"
+                            onClick={() => {
+                                const firstClashing = selectedClasses.find((c) => conflicts[c.classId]);
+                                if (firstClashing) {
+                                    setGridFocusedSubjectId(firstClashing.subjectId);
+                                }
+                            }}
+                            className="px-2 py-0.5 rounded-md bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-300 text-[11px] font-medium flex items-center gap-1 hover:bg-rose-100 dark:hover:bg-rose-500/25 transition-colors shrink-0 select-none cursor-pointer"
+                            title={language === "id" ? "Klik untuk sorot kelas bentrok" : "Click to focus clashing class"}
+                        >
+                            <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse shrink-0" />
+                            <span>
+                                {conflictCount} {language === "id" ? "bentrok" : conflictCount === 1 ? "clash" : "clashes"}
+                            </span>
+                        </button>
+                    )}
+
                     {/* Status Dot + SKS Count with lowercase sks */}
                     <div
                         onClick={() => {
@@ -1639,7 +1796,7 @@ function WorkspaceContent() {
                         )}
                     </div>
 
-                    {/* Export Menu Button */}
+                    {/* Export Menu Button (quiet ghost control) */}
                     <button
                         ref={exportBtnRef}
                         type="button"
@@ -1647,30 +1804,30 @@ function WorkspaceContent() {
                         aria-haspopup="menu"
                         aria-expanded={isExportMenuOpen}
                         className={cn(
-                            "btn-tactile-light px-2 sm:px-3 py-1.5 rounded-lg text-[13px] font-medium text-[#141413] dark:text-[#f4f4f0] flex items-center gap-1 sm:gap-1.5 transition-all",
-                            isExportMenuOpen && "bg-neutral-200/80 dark:bg-[#2e2e2b]"
+                            "px-2 sm:px-2.5 py-1.5 rounded-lg text-[13px] font-medium text-[#6e6e77] dark:text-[#a1a1aa] hover:text-[#141413] dark:hover:text-[#f4f4f0] hover:bg-neutral-100/90 dark:hover:bg-[#20201e] flex items-center gap-1 sm:gap-1.5 transition-colors cursor-pointer",
+                            isExportMenuOpen && "bg-neutral-100 dark:bg-[#20201e] text-[#141413] dark:text-[#f4f4f0]"
                         )}
                         title={t.export}
                         aria-label={t.export}
                     >
-                        <Share2 className="w-3.5 h-3.5 text-[#6e6e77] dark:text-[#a1a1aa]" />
+                        <Share2 className="w-3.5 h-3.5" />
                         <span className="hidden sm:inline">{t.export}</span>
-                        <ChevronDown className={cn("hidden sm:inline w-3 h-3 text-[#8a8a94] transition-transform", isExportMenuOpen && "rotate-180")} />
+                        <ChevronDown className={cn("hidden sm:inline w-3 h-3 opacity-70 transition-transform", isExportMenuOpen && "rotate-180")} />
                     </button>
 
-                    {/* Preferences Button */}
+                    {/* Preferences Button (quiet ghost icon) */}
                     <button
                         ref={prefsBtnRef}
                         type="button"
                         onClick={handleTogglePrefs}
                         className={cn(
-                            "btn-tactile-light p-1.5 sm:p-2 rounded-lg text-[#141413] dark:text-[#f4f4f0] flex items-center justify-center transition-all",
-                            isPrefsOpen && "bg-neutral-200/80 dark:bg-[#2e2e2b]"
+                            "p-1.5 sm:p-2 rounded-lg text-[#6e6e77] dark:text-[#a1a1aa] hover:text-[#141413] dark:hover:text-[#f4f4f0] hover:bg-neutral-100/90 dark:hover:bg-[#20201e] flex items-center justify-center transition-colors cursor-pointer",
+                            isPrefsOpen && "bg-neutral-100 dark:bg-[#20201e] text-[#141413] dark:text-[#f4f4f0]"
                         )}
                         title={t.preferences}
                         aria-label={t.preferences}
                     >
-                        <SlidersHorizontal className="w-3.5 h-3.5 text-[#6e6e77] dark:text-[#a1a1aa]" />
+                        <SlidersHorizontal className="w-3.5 h-3.5" />
                     </button>
                 </div>
             </header>
@@ -1800,7 +1957,7 @@ function WorkspaceContent() {
                 {/* Center / Right Panel: Live Interactive ScheduleGrid (100% width on mobile/tablet) */}
                 <div
                     id="krs-grid-capture"
-                    className="flex-1 h-full overflow-hidden bg-[#f9f9f8] dark:bg-[#0c0c0e] bg-dot-matrix relative flex flex-col"
+                    className="flex-1 h-full overflow-hidden bg-[#f9f9f8] dark:bg-[#0c0c0e] bg-dot-matrix relative flex flex-col pb-[58px] lg:pb-0"
                 >
                     <div key={sheetTransitionKey} className="w-full h-full flex flex-col animate-sheet-swap">
                         <ScheduleGrid
@@ -1820,7 +1977,7 @@ function WorkspaceContent() {
                             onOpenCustomCourse={handleOpenCustomCourse}
                             onOpenImportData={handleOpenImportData}
                             onBrowseCatalog={handleBrowseCatalog}
-                            onRemoveSubject={(subjectId) => activePlan && removeSubjectFromPlan(activePlan.id, subjectId)}
+                            onRemoveSubject={handleRemoveSubjectWithUndo}
                             onDragRemoveHoverChange={(hovering) => {
                                 setIsDragRemoveHover(hovering);
                                 if (!hovering) setIsTrashCatching(false);
@@ -1848,6 +2005,35 @@ function WorkspaceContent() {
                             <span className="hidden sm:inline text-[10px] font-mono opacity-80 bg-emerald-700/60 px-1 py-0.2 rounded ml-0.5">↵</span>
                         </button>
 
+                        {/* [ ‹ 2/5 › ] Candidate History Stepper */}
+                        {previewHistory.length > 1 && (
+                            <div className="flex items-center gap-0.5 bg-neutral-100/90 dark:bg-[#27272a] border border-[#e6e6e3] dark:border-[#383840] rounded-xl p-0.5">
+                                <button
+                                    type="button"
+                                    onClick={() => handleStepPreviewHistory(-1)}
+                                    disabled={previewHistoryIdx <= 0}
+                                    className="p-1 rounded-lg text-[#141413] dark:text-[#f4f4f6] hover:bg-white dark:hover:bg-[#383840] disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                                    title={language === "id" ? "Kandidat sebelumnya (←)" : "Previous candidate (←)"}
+                                    aria-label="Previous candidate"
+                                >
+                                    <ChevronLeft className="w-3.5 h-3.5" />
+                                </button>
+                                <span className="px-1 text-[10.5px] font-mono tabular-nums text-[#6e6e77] dark:text-[#a1a1aa] select-none">
+                                    {previewHistoryIdx + 1}/{previewHistory.length}
+                                </span>
+                                <button
+                                    type="button"
+                                    onClick={() => handleStepPreviewHistory(1)}
+                                    disabled={previewHistoryIdx >= previewHistory.length - 1}
+                                    className="p-1 rounded-lg text-[#141413] dark:text-[#f4f4f6] hover:bg-white dark:hover:bg-[#383840] disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                                    title={language === "id" ? "Kandidat berikutnya (→)" : "Next candidate (→)"}
+                                    aria-label="Next candidate"
+                                >
+                                    <ChevronRight className="w-3.5 h-3.5" />
+                                </button>
+                            </div>
+                        )}
+
                         {/* [ ↻ Shuffle Space ] */}
                         <button
                             onClick={handleGenerateOrShuffle}
@@ -1874,19 +2060,45 @@ function WorkspaceContent() {
                     </div>
                 )}
 
-                {/* Mobile/Tablet (< lg) Floating Pill Button to toggle Courses Drawer */}
+                {/* Mobile/Tablet (< lg) Clean Tactile Bottom Dock (replaces floating pill, zero grid overlap) */}
                 {previewMapping === null && (
-                    <div className="lg:hidden fixed bottom-5 left-4 sm:left-5 z-40">
+                    <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-[#e6e6e3] dark:border-[#26262e] bg-white/95 dark:bg-[#141418]/95 backdrop-blur-md px-3 py-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] flex items-center gap-2 select-none">
                         <button
-                            onClick={() => setIsMobileCoursesOpen(true)}
-                            className="tactile-btn px-4 py-2.5 rounded-full bg-[#141413] dark:bg-[#f4f4f6] text-white dark:text-[#141413] text-[13px] font-medium shadow-xl flex items-center gap-2 hover:bg-[#282826] active:scale-95 transition-all border border-neutral-700 dark:border-neutral-300 select-none"
-                            title="Open Course Catalog & Selected Sections"
-                            aria-label="Open Course Catalog and Selected Sections"
+                            type="button"
+                            onClick={() => {
+                                setActiveTab("selected");
+                                setIsMobileCoursesOpen(true);
+                            }}
+                            className="btn-tactile-light flex-1 h-10 px-3 rounded-xl text-[13px] font-medium text-[#141413] dark:text-[#f4f4f0] flex items-center justify-between gap-2 transition-all active:scale-[0.99]"
+                            aria-label="Open selected courses"
                         >
-                            <BookOpen className="w-3.5 h-3.5 text-amber-300 dark:text-amber-600 shrink-0" />
-                            <span>{language === "id" ? `Matkul (${activePlan.selectedSubjectIds.length})` : `Courses (${activePlan.selectedSubjectIds.length})`}</span>
-                            <span className="text-[#a1a1aa]">·</span>
-                            <span className="text-amber-300 dark:text-amber-600 font-semibold">{language === "id" ? "+ Tambah" : "+ Add"}</span>
+                            <span className="flex items-center gap-2 min-w-0">
+                                <BookOpen className="w-3.5 h-3.5 text-[#6e6e77] dark:text-[#a1a1aa] shrink-0" />
+                                <span className="truncate">
+                                    {language === "id" ? "Matkul dipilih" : "Selected"}
+                                </span>
+                            </span>
+                            <span className="flex items-center gap-1.5 shrink-0">
+                                {conflictCount > 0 && (
+                                    <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse" />
+                                )}
+                                <span className="font-mono text-[11.5px] tabular-nums text-[#6e6e77] dark:text-[#a1a1aa] bg-neutral-100 dark:bg-[#26262e] px-1.5 py-0.5 rounded-md leading-none">
+                                    {activePlan.selectedSubjectIds.length}
+                                </span>
+                            </span>
+                        </button>
+
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setActiveTab("catalog");
+                                setIsMobileCoursesOpen(true);
+                            }}
+                            className="btn-tactile-dark h-10 px-4 rounded-xl text-[13px] font-medium flex items-center gap-1.5 shrink-0 transition-all active:scale-[0.98]"
+                            aria-label="Add courses from catalog"
+                        >
+                            <Plus className="w-3.5 h-3.5 stroke-[2.25]" />
+                            <span>{language === "id" ? "Tambah" : "Add"}</span>
                         </button>
                     </div>
                 )}
@@ -1905,14 +2117,16 @@ function WorkspaceContent() {
                             {/* Drawer Top Header with Close Button */}
                             <div className="h-12 px-4 border-b border-[#e6e6e3] dark:border-[#27272a] flex items-center justify-between bg-neutral-50/80 dark:bg-[#1c1c1f] shrink-0">
                                 <div className="flex items-center gap-2">
-                                    <span className="font-semibold text-[13.5px] text-[#141413] dark:text-[#f4f4f6]">Courses</span>
-                                    <span className="text-[11px] font-mono text-[#6e6e77] dark:text-[#a1a1aa] bg-neutral-200/60 dark:bg-white/[0.08] px-1.5 py-0.2 rounded">
-                                        {activePlan.selectedSubjectIds.length} selected
+                                    <span className="font-semibold text-[13.5px] text-[#141413] dark:text-[#f4f4f6]">
+                                        {language === "id" ? "Daftar Matkul" : "Courses"}
+                                    </span>
+                                    <span className="text-[11px] font-mono text-[#6e6e77] dark:text-[#a1a1aa] bg-neutral-200/60 dark:bg-white/[0.08] px-1.5 py-0.5 rounded">
+                                        {activePlan.selectedSubjectIds.length} {language === "id" ? "dipilih" : "selected"}
                                     </span>
                                 </div>
                                 <button
                                     onClick={() => setIsMobileCoursesOpen(false)}
-                                    className="p-1.5 rounded-lg hover:bg-neutral-200/60 dark:hover:bg-white/[0.08] text-[#6e6e77] dark:text-[#a1a1aa] hover:text-[#141413] dark:hover:text-[#f4f4f6] transition-colors"
+                                    className="p-2 rounded-lg hover:bg-neutral-200/60 dark:hover:bg-white/[0.08] text-[#6e6e77] dark:text-[#a1a1aa] hover:text-[#141413] dark:hover:text-[#f4f4f6] transition-colors"
                                     title="Close Drawer"
                                     aria-label="Close Drawer"
                                 >
@@ -2060,6 +2274,20 @@ function WorkspaceContent() {
                                             className="flex items-center gap-0.5 shrink-0 opacity-60 group-hover:opacity-100 transition-opacity"
                                             onClick={(e) => e.stopPropagation()}
                                         >
+                                            {/* Share Catalog Link */}
+                                            <button
+                                                type="button"
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    handleShareCatalog(ds);
+                                                }}
+                                                className="p-1 rounded hover:bg-neutral-200/70 dark:hover:bg-white/[0.08] text-[#6e6e77] dark:text-[#a1a1aa] hover:text-[#141413] dark:hover:text-[#f4f4f6] transition-colors"
+                                                title={language === "id" ? "Bagikan daftar matkul ini biar teman tak perlu impor ulang" : "Share this course list so friends skip importing"}
+                                                aria-label={`Share course list ${ds.name}`}
+                                            >
+                                                <Share2 className="w-3.5 h-3.5" />
+                                            </button>
+
                                             {/* Edit */}
                                             <button
                                                 type="button"
@@ -2711,6 +2939,24 @@ function WorkspaceContent() {
                             <Link2 className="w-4 h-4 text-[#5b82a6] dark:text-[#7dd3fc] shrink-0" />
                             <span>{language === "id" ? "Salin Link Jadwal" : "Copy Schedule Link"}</span>
                         </button>
+                        <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => handleShareCatalog(activeDatasource)}
+                            className="w-full min-h-[44px] sm:min-h-0 text-left px-2.5 py-2 rounded-xl text-[12.5px] font-medium text-[#141413] dark:text-[#f4f4f6] hover:bg-[#f3f3f0] dark:hover:bg-white/[0.06] transition-colors flex items-start gap-2.5"
+                        >
+                            <BookOpen className="w-4 h-4 text-[#5b82a6] dark:text-[#7dd3fc] shrink-0 mt-0.5" />
+                            <div className="min-w-0">
+                                <div className="leading-tight">
+                                    {language === "id" ? "Bagikan Sumber Jadwal" : "Share Schedule Source"}
+                                </div>
+                                <div className="text-[11px] font-normal text-[#6e6e77] dark:text-[#a1a1aa] leading-snug mt-0.5">
+                                    {language === "id"
+                                        ? "Link semua kelas biar teman tak impor ulang"
+                                        : "Link all classes so friends skip importing"}
+                                </div>
+                            </div>
+                        </button>
                         <div className="border-t border-[#e6e6e3] dark:border-[#2e2e34] my-1.5" />
                         <button
                             type="button"
@@ -2747,10 +2993,17 @@ function WorkspaceContent() {
                             type="button"
                             role="menuitem"
                             onClick={handleCopyChecklist}
-                            className="w-full min-h-[44px] sm:min-h-0 text-left px-2.5 py-2 rounded-xl text-[12.5px] font-medium text-[#141413] dark:text-[#f4f4f6] hover:bg-[#f3f3f0] dark:hover:bg-white/[0.06] transition-colors flex items-center gap-2.5"
+                            className="w-full min-h-[44px] sm:min-h-0 text-left px-2.5 py-2 rounded-xl text-[12.5px] font-medium text-[#141413] dark:text-[#f4f4f6] hover:bg-[#f3f3f0] dark:hover:bg-white/[0.06] transition-colors flex items-start gap-2.5"
                         >
-                            <FileText className="w-4 h-4 text-[#5b82a6] dark:text-[#7dd3fc] shrink-0" />
-                            <span>{t.exportChecklist}</span>
+                            <FileText className="w-4 h-4 text-[#5b82a6] dark:text-[#7dd3fc] shrink-0 mt-0.5" />
+                            <div className="min-w-0">
+                                <div className="leading-tight">{t.exportChecklist}</div>
+                                <div className="text-[11px] font-normal text-[#6e6e77] dark:text-[#a1a1aa] leading-snug mt-0.5">
+                                    {language === "id"
+                                        ? "Teks kode & kelas buat contekan isi KRS"
+                                        : "Plain-text codes & classes for KRS input"}
+                                </div>
+                            </div>
                         </button>
                     </div>
                 </div>,

@@ -424,10 +424,30 @@ export function DataModal({ isOpen, onClose, editSourceId }: DataModalProps) {
                                         <span>✓ {isId ? `Terdeteksi ${parseResult.subjects.length} matkul (${parseResult.classCount} kelas)` : `Detected ${parseResult.subjects.length} courses (${parseResult.classCount} classes)`}</span>
                                     </>
                                 ) : (
-                                    <>
-                                        <AlertCircle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
-                                        <span>{parseResult.error}</span>
-                                    </>
+                                    <div className="flex items-center justify-between gap-2 w-full">
+                                        <div className="flex items-center gap-2 min-w-0">
+                                            <AlertCircle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                                            <span>{parseResult.error}</span>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                const sample = rawText.trim().split("\n").slice(0, 25).join("\n");
+                                                const title = encodeURIComponent(`[Parser] Format jadwal kampus belum terbaca`);
+                                                const body = encodeURIComponent(
+                                                    `Nama kampus / portal (mis. SiakadCloud, SIAM, SIMASTER):\n\nContoh potongan tabel (25 baris pertama):\n\`\`\`\n${sample}\n\`\`\``
+                                                );
+                                                window.open(
+                                                    `https://github.com/glacerous/krsplan/issues/new?title=${title}&body=${body}`,
+                                                    "_blank",
+                                                    "noopener,noreferrer"
+                                                );
+                                            }}
+                                            className="shrink-0 px-2 py-0.5 rounded bg-amber-200/70 dark:bg-amber-500/20 hover:bg-amber-200 dark:hover:bg-amber-500/30 text-amber-900 dark:text-amber-200 text-[11px] font-semibold transition-colors cursor-pointer"
+                                        >
+                                            {isId ? "Laporkan format" : "Report format"}
+                                        </button>
+                                    </div>
                                 )}
                             </div>
                         )}

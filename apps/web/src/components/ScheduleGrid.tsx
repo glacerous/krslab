@@ -27,7 +27,7 @@ function parseTimeToMinutes(timeStr: string): number | null {
     return h * 60 + m;
 }
 
-const DayHeaders = memo(function DayHeaders({ compact, language }: { compact: boolean; language: Language }) {
+const DayHeaders = memo(function DayHeaders({ compact, language, days }: { compact: boolean; language: Language; days: string[] }) {
     return (
         <div className="flex bg-[#fafaf9] dark:bg-[#141418] shrink-0 z-20 border-b border-[#e6e6e3] dark:border-[#1e1e24] sticky top-0">
             <div
@@ -40,7 +40,7 @@ const DayHeaders = memo(function DayHeaders({ compact, language }: { compact: bo
                     time
                 </span>
             </div>
-            {DAYS.map((day) => (
+            {days.map((day) => (
                 <div
                     key={day}
                     className={cn(
@@ -105,10 +105,10 @@ const TimeColumn = memo(function TimeColumn({ compact, rowHeight, slots }: { com
     );
 });
 
-const DayColumns = memo(function DayColumns() {
+const DayColumns = memo(function DayColumns({ days }: { days: string[] }) {
     return (
         <div className="flex-1 flex pointer-events-none">
-            {DAYS.map((day) => (
+            {days.map((day) => (
                 <div
                     key={day}
                     className="flex-1 border-r last:border-r-0 border-[#e6e6e3]/50 dark:border-[#1e1e24] bg-transparent"
@@ -471,6 +471,19 @@ export const ScheduleGrid = memo(function ScheduleGrid({
         return allSubjects.find((s) => s.subjectId === activeGhostSubjectId) || null;
     }, [activeGhostSubjectId, allSubjects]);
 
+    // Auto-hide Saturday when no selected class or hovered/dragged ghost uses it
+    const visibleDays = useMemo(() => {
+        const hasSaturdaySelected = selectedClasses.some((cls) =>
+            (cls?.meetings || []).some((m: Meeting) => m.day === "Sabtu")
+        );
+        const hasSaturdayGhost = Boolean(
+            activeGhostSubject?.classes?.some((c) =>
+                (c.meetings || []).some((m) => m.day === "Sabtu")
+            )
+        );
+        return hasSaturdaySelected || hasSaturdayGhost ? DAYS : DAYS.slice(0, 5);
+    }, [selectedClasses, activeGhostSubject]);
+
     // Currently assigned classId for ghost subject
     const currentActiveClassId = useMemo(() => {
         if (!activeGhostSubjectId) return null;
@@ -553,7 +566,7 @@ export const ScheduleGrid = memo(function ScheduleGrid({
             pos: { dayIndex: number; top: number; height: number };
         }[]> = {};
 
-        DAYS.forEach((d) => {
+        visibleDays.forEach((d) => {
             slotsByDay[d] = [];
         });
 
@@ -575,7 +588,7 @@ export const ScheduleGrid = memo(function ScheduleGrid({
                 : propCls;
 
             (cls.meetings || []).forEach((m: Meeting, mIdx: number) => {
-                const dayIdx = DAYS.indexOf(m.day);
+                const dayIdx = visibleDays.indexOf(m.day);
                 if (dayIdx === -1) return;
                 const pos = getPosition(m);
                 if (!pos) return;
@@ -603,7 +616,7 @@ export const ScheduleGrid = memo(function ScheduleGrid({
         });
 
         // Detect overlapping clusters per day and compute sub-column layout
-        DAYS.forEach((day) => {
+        visibleDays.forEach((day) => {
             const daySlots = slotsByDay[day] || [];
             if (daySlots.length === 0) return;
 
@@ -656,8 +669,8 @@ export const ScheduleGrid = memo(function ScheduleGrid({
 
                 cluster.forEach((slot, idx) => {
                     const subColIndex = subColAssignments[idx];
-                    const dayLeftPercent = (slot.dayIdx * 100) / DAYS.length;
-                    const dayWidthPercent = 100 / DAYS.length;
+                    const dayLeftPercent = (slot.dayIdx * 100) / visibleDays.length;
+                    const dayWidthPercent = 100 / visibleDays.length;
 
                     // Standard full day dimensions
                     const dayLeft = `calc(${dayLeftPercent}% + 4px)`;
@@ -715,7 +728,7 @@ export const ScheduleGrid = memo(function ScheduleGrid({
         });
 
         return map;
-    }, [selectedClasses, allSubjects, droppedOptimisticPicks, getPosition]);
+    }, [selectedClasses, allSubjects, droppedOptimisticPicks, getPosition, visibleDays]);
 
     // Step B: Build an immutable, strictly deterministic array sorted by subjectId
     // The DOM tree order NEVER changes when days or times change!
@@ -1059,7 +1072,7 @@ export const ScheduleGrid = memo(function ScheduleGrid({
                     )}
                 >
                     {/* Header Days */}
-                    <DayHeaders compact={compact} language={language} />
+                    <DayHeaders compact={compact} language={language} days={visibleDays} />
 
                     {/* Grid Area with Architectural Dot Matrix */}
                     <div className="flex-1 relative overflow-y-auto no-scrollbar bg-transparent">
@@ -1074,7 +1087,7 @@ export const ScheduleGrid = memo(function ScheduleGrid({
                             <TimeColumn compact={compact} rowHeight={rowHeight} slots={slots} />
 
                             {/* Day Column Verticals */}
-                            <DayColumns />
+                            <DayColumns days={visibleDays} />
 
                             {/* Overlays Container (Ghost Drop Zones + Active Nodes) */}
                             <div
@@ -1083,7 +1096,7 @@ export const ScheduleGrid = memo(function ScheduleGrid({
                             >
                     {/* Ghost Drop Zones (per day columns) */}
                                 <div className="relative h-full flex pointer-events-none">
-                                    {DAYS.map((day) => (
+                                    {visibleDays.map((day) => (
                                         <div key={day} className="flex-1 relative">
                                             {/* ========================================================= */}
                                             {/* GHOST NODES (Alternative drop targets)                    */}

@@ -21,6 +21,7 @@ export function ViewClient({ initialPayload }: { initialPayload?: SharePayload |
     const maxSks = useAppStore((s) => s.maxSks);
     const importSharedPlan = useAppStore((s) => s.importSharedPlan);
     const importWorkspaceBackup = useAppStore((s) => s.importWorkspaceBackup);
+    const importDatasourceAndCreatePlan = useAppStore((s) => s.importDatasourceAndCreatePlan);
     const { theme, setTheme } = useTheme();
     const t = translations[language] || translations.en;
 
@@ -154,6 +155,18 @@ export function ViewClient({ initialPayload }: { initialPayload?: SharePayload |
         setIsImporting(false);
     };
 
+    const handleUseCatalog = () => {
+        if (!payload || payload.t !== "catalog" || isImporting) return;
+        setIsImporting(true);
+        importDatasourceAndCreatePlan(payload.name, payload.subjects);
+        toast.success(
+            language === "id"
+                ? `Katalog "${payload.name}" dimuat! Membuka ruang kerja...`
+                : `Catalog "${payload.name}" loaded! Opening workspace...`
+        );
+        window.location.href = `/?from=shared&action=catalog&name=${encodeURIComponent(payload.name)}`;
+    };
+
     if (status === "loading") {
         return (
             <div className="h-screen flex items-center justify-center bg-[#fafaf9] dark:bg-[#0e0e11]">
@@ -189,6 +202,64 @@ export function ViewClient({ initialPayload }: { initialPayload?: SharePayload |
                         {language === "id" ? "Buka KRSlab" : "Open KRSlab"}
                         <ArrowRight className="w-4 h-4" />
                     </Link>
+                </div>
+            </div>
+        );
+    }
+
+    if (payload.t === "catalog") {
+        const totalClasses = payload.subjects.reduce((sum, s) => sum + (s.classes?.length || 0), 0);
+        return (
+            <div className="min-h-screen flex flex-col items-center justify-center px-4 py-10 bg-[#fafaf9] dark:bg-[#0e0e11]">
+                <div className="w-full max-w-lg rounded-2xl border border-[#e6e6e3] dark:border-[#24242b] bg-white dark:bg-[#141418] p-6 shadow-sm space-y-5">
+                    <div className="flex items-center justify-between gap-3">
+                        <BrandLogo height={28} />
+                        <span className="font-doodle text-[14px] font-bold px-2.5 py-0.5 rounded-full bg-sky-50 dark:bg-sky-500/10 text-[#5b82a6] dark:text-[#7dd3fc] border border-sky-200/70 dark:border-sky-500/20">
+                            {language === "id" ? "daftar matkul siap pakai" : "ready-to-use course list"}
+                        </span>
+                    </div>
+
+                    <div className="space-y-1">
+                        <h1 className="text-lg font-semibold text-[#141413] dark:text-[#f4f4f6] tracking-tight">
+                            {payload.name}
+                        </h1>
+                        <p className="text-xs text-[#6e6e77] dark:text-[#a1a1aa]">
+                            {payload.subjects.length} {language === "id" ? "mata kuliah" : "courses"} · {totalClasses} {language === "id" ? "kelas — tinggal pilih matkul, tanpa impor tabel lagi" : "classes — pick courses directly, no table import needed"}
+                        </p>
+                    </div>
+
+                    <div className="space-y-1.5 max-h-64 overflow-y-auto pr-1 custom-scrollbar">
+                        {payload.subjects.map((sub) => (
+                            <div
+                                key={sub.subjectId}
+                                className="px-3.5 py-2 rounded-xl border border-[#e6e6e3] dark:border-[#24242b] bg-[#fafaf9] dark:bg-[#18181f] flex items-center justify-between gap-2"
+                            >
+                                <div className="min-w-0">
+                                    <div className="text-[13px] font-medium text-[#141413] dark:text-[#f4f4f6] truncate">
+                                        {sub.name}
+                                    </div>
+                                    <div className="text-[11px] font-mono text-[#6e6e77] dark:text-[#a1a1aa]">
+                                        {sub.code} · {sub.classes.length} {language === "id" ? "kelas" : "classes"}
+                                    </div>
+                                </div>
+                                <span className="font-doodle text-[15px] font-bold text-[#6e6e77] dark:text-[#a1a1aa] shrink-0">
+                                    {sub.sks} sks
+                                </span>
+                            </div>
+                        ))}
+                    </div>
+
+                    <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+                        <button
+                            type="button"
+                            onClick={handleUseCatalog}
+                            disabled={isImporting}
+                            className="btn-tactile-dark flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium text-white disabled:opacity-50 cursor-pointer"
+                        >
+                            <span>{language === "id" ? "Mulai Susun Jadwal" : "Start Building Schedule"}</span>
+                            <ArrowRight className="w-4 h-4" />
+                        </button>
+                    </div>
                 </div>
             </div>
         );

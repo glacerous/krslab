@@ -18,7 +18,14 @@ export interface SharedWorkspacePayload {
     activeDatasourceId: string | null;
 }
 
-export type SharePayload = SharedPlanPayload | SharedWorkspacePayload;
+export interface SharedCatalogPayload {
+    v: 1;
+    t: "catalog";
+    name: string;
+    subjects: Subject[];
+}
+
+export type SharePayload = SharedPlanPayload | SharedWorkspacePayload | SharedCatalogPayload;
 
 const DAY_LIST = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
 const SEP_SECTION = "\x1e";
@@ -259,7 +266,7 @@ export async function decodeSharePayload(encoded: string): Promise<SharePayload 
         if (Array.isArray(parsed) && parsed[0] === 2) {
             return expandCompactPlan(parsed as CompactPlanTuple);
         }
-        if (!parsed || parsed.v !== 1 || (parsed.t !== "plan" && parsed.t !== "workspace")) {
+        if (!parsed || parsed.v !== 1 || (parsed.t !== "plan" && parsed.t !== "workspace" && parsed.t !== "catalog")) {
             return null;
         }
         return parsed as SharePayload;
@@ -436,4 +443,41 @@ export async function createShortWorkspaceShareUrl(
 
     const fallback = await buildWorkspaceShareUrl(origin, datasources, plans, activePlanId, activeDatasourceId);
     return { url: fallback.url, isShort: false, tooLarge: fallback.tooLarge };
+}
+
+export async function createShortCatalogShareUrl(
+    origin: string,
+    datasource: Datasource
+): Promise<{ url: string; isShort: boolean; tooLarge: boolean }> {
+    const payload: SharedCatalogPayload = {
+        v: 1,
+        t: "catalog",
+        name: datasource.name,
+        subjects: datasource.subjects
+    };
+
+    try {
+        const res = await fetch("/api/share", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+        });
+        if (res.ok) {
+            const data = (await res.json()) as { id?: string };
+            if (data.id) {
+                return { url: `${origin}/v/${data.id}`, isShort: true, tooLarge: false };
+            }
+        }
+    } catch {
+        // Fall through to hash-based fallback URL
+    }
+
+    const encoded = await encodeRawData(payload);
+    const params = new URLSearchParams({
+        mode: "catalog",
+        n: datasource.name.slice(0, 60),
+        c: String(datasource.subjects.length)
+    });
+    const url = `${origin}/view?${params.toString()}#s=${encoded}`;
+    return { url, isShort: false, tooLarge: url.length > 12000 };
 }
