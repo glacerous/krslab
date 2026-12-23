@@ -7,6 +7,7 @@ import { ThemeProvider } from "@/components/ThemeProvider";
 // @ts-ignore
 import { Analytics } from "@vercel/analytics/react";
 import Script from "next/script";
+import { SITE_URL, SITE_NAME } from "@/lib/site";
 
 const inter = Inter({
     subsets: ["latin"],
@@ -28,45 +29,56 @@ const spaceMono = Space_Mono({
 
 export const metadata: Metadata = {
     title: {
-        default: "KRSlab - University KRS & Academic Schedule Planner",
+        default: "KRSlab - Susun Jadwal Kuliah & KRS Anti-Bentrok Gratis",
         template: "%s | KRSlab"
     },
-    description: "Optimize your university academic schedule (KRS) instantly. Auto-resolve class conflicts, manage schedule plans, and visualize your weekly classes. Supports BIMA UPNYK, SIAKAD, SiakadCloud, SIMASTER, SIAK-NG, SIX, SIAM, and Excel imports.",
+    description: "Aplikasi susun jadwal kuliah (KRS, IRS, FRS) anti-bentrok gratis untuk mahasiswa Indonesia. Tempel tabel dari SiakadCloud, SIMASTER UGM, SIAK-NG UI, SIX ITB, SIAM UB, MyITS, iGracias, eCampuz, BIMA, atau Excel untuk acak kombinasi tanpa bentrok dalam 1 klik.",
+    applicationName: SITE_NAME,
     keywords: [
-        "KRS", "KRS UPNYK", "BIMA UPNYK", "KRSlab", "Kartu Rencana Studi", "academic schedule",
-        "schedule optimizer", "class conflict resolver", "jadwal kuliah", "UPN Veteran Yogyakarta",
-        "SIAKAD", "SiakadCloud", "SIMASTER", "SIAK-NG", "SIX ITB", "SIAM UB", "university planner", "mahasiswa", "automatic schedule generator"
+        "KRSlab", "susun jadwal kuliah", "simulasi krs", "aplikasi krs", "jadwal kuliah anti bentrok",
+        "war krs", "KRS", "IRS", "FRS", "Kartu Rencana Studi", "krs planner indonesia",
+        "susun jadwal otomatis", "class conflict resolver", "academic schedule planner",
+        "SiakadCloud", "SIAKAD", "SIMASTER UGM", "SIAK-NG UI", "SIX ITB", "SIAM UB",
+        "MyITS", "iGracias Telkom", "eCampuz", "BIMA UPNYK", "BINUS", "jadwal kuliah mahasiswa"
     ],
     authors: [{ name: "Azzaky Raihan", url: "https://github.com/glacerous" }],
     creator: "Azzaky Raihan",
-    metadataBase: new URL("https://krslab.vercel.app"),
+    publisher: SITE_NAME,
+    category: "education",
+    metadataBase: new URL(SITE_URL),
     alternates: {
         canonical: "/",
+        languages: {
+            "id-ID": "/",
+            "en-US": "/",
+        },
     },
     icons: {
         icon: "/icon.svg",
+        apple: "/icon.svg",
     },
     openGraph: {
         type: "website",
-        locale: "en_US",
-        url: "https://krslab.vercel.app",
-        title: "KRSlab - University KRS & Academic Schedule Planner",
-        description: "Optimize your university academic schedule (KRS) instantly. Auto-resolve class conflicts, manage schedule plans, and visualize your weekly classes.",
-        siteName: "KRSlab",
+        locale: "id_ID",
+        alternateLocale: ["en_US"],
+        url: SITE_URL,
+        title: "KRSlab - Susun Jadwal Kuliah & KRS Anti-Bentrok Gratis",
+        description: "Susun jadwal kuliah (KRS, IRS, FRS) tanpa bentrok dalam hitungan detik. Mendukung SiakadCloud, SIMASTER, SIAK-NG, SIX, SIAM, MyITS, iGracias, eCampuz, BIMA, dan Excel.",
+        siteName: SITE_NAME,
         images: [
             {
-                url: "/og-image.png",
+                url: "/share-og.png",
                 width: 1200,
                 height: 630,
-                alt: "KRSlab - Academic Schedule Optimizer",
+                alt: "KRSlab - Susun Jadwal Kuliah & KRS Anti-Bentrok",
             }
         ]
     },
     twitter: {
         card: "summary_large_image",
-        title: "KRSlab - University KRS & Academic Schedule Planner",
-        description: "Optimize your university academic schedule (KRS) instantly. Auto-resolve class conflicts, manage schedule plans, and visualize your weekly classes.",
-        images: ["/og-image.png"],
+        title: "KRSlab - Susun Jadwal Kuliah & KRS Anti-Bentrok Gratis",
+        description: "Susun jadwal kuliah (KRS, IRS, FRS) tanpa bentrok dalam hitungan detik. Gratis & tanpa akun.",
+        images: ["/share-og.png"],
         creator: "@thefuturehold",
     },
     robots: {
@@ -82,6 +94,42 @@ export const metadata: Metadata = {
     },
 };
 
+const JSON_LD = {
+    "@context": "https://schema.org",
+    "@graph": [
+        {
+            "@type": "WebSite",
+            "name": SITE_NAME,
+            "alternateName": ["KRS Lab", "KRSlab Planner"],
+            "url": SITE_URL,
+            "inLanguage": ["id", "en"],
+        },
+        {
+            "@type": "SoftwareApplication",
+            "name": SITE_NAME,
+            "url": SITE_URL,
+            "applicationCategory": "EducationalApplication",
+            "operatingSystem": "Web",
+            "inLanguage": ["id", "en"],
+            "isAccessibleForFree": true,
+            "offers": {
+                "@type": "Offer",
+                "price": "0",
+                "priceCurrency": "IDR",
+            },
+            "description": "Perencana jadwal kuliah dan simulasi KRS/IRS/FRS anti-bentrok gratis untuk mahasiswa Indonesia. Mendukung impor tabel SiakadCloud, SIMASTER, SIAK-NG, SIX, SIAM, MyITS, iGracias, eCampuz, BIMA, dan Excel.",
+            "featureList": [
+                "Deteksi bentrok jadwal kuliah otomatis",
+                "Auto-schedule & acak kombinasi bebas bentrok",
+                "Filter hari libur, jam kuliah, maks hari kampus, dan jeda kelas",
+                "Impor tabel dari berbagai portal SIAKAD kampus & Excel/CSV",
+                "Bagikan link jadwal & daftar matkul seprodi",
+                "Ekspor PNG, kalender (.ics), dan daftar kode KRS",
+            ],
+        },
+    ],
+};
+
 import { AppLayout } from "@/components/AppLayout";
 
 export default function RootLayout({
@@ -90,8 +138,12 @@ export default function RootLayout({
     children: React.ReactNode;
 }>) {
     return (
-        <html lang="en" suppressHydrationWarning className={`${inter.variable} ${gaegu.variable} ${spaceMono.variable}`}>
+        <html lang="id" suppressHydrationWarning className={`${inter.variable} ${gaegu.variable} ${spaceMono.variable}`}>
             <body className="font-sans bg-[#f9f9f8] text-[#141413] antialiased selection:bg-amber-100 selection:text-[#141413]">
+                <script
+                    type="application/ld+json"
+                    dangerouslySetInnerHTML={{ __html: JSON.stringify(JSON_LD) }}
+                />
                 <ThemeProvider
                     attribute="class"
                     defaultTheme="light"

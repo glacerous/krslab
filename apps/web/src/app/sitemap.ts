@@ -1,26 +1,21 @@
 import { MetadataRoute } from "next";
+import { SITE_URL } from "@/lib/site";
 
 export default function sitemap(): MetadataRoute.Sitemap {
-    const baseUrl = "https://krslab.vercel.app";
+    const now = new Date();
 
     return [
         {
-            url: baseUrl,
-            lastModified: new Date(),
-            changeFrequency: "daily",
+            url: SITE_URL,
+            lastModified: now,
+            changeFrequency: "weekly",
             priority: 1.0,
         },
         {
-            url: `${baseUrl}/datasource`,
-            lastModified: new Date(),
+            url: `${SITE_URL}/changelog`,
+            lastModified: now,
             changeFrequency: "weekly",
-            priority: 0.8,
-        },
-        {
-            url: `${baseUrl}/view`,
-            lastModified: new Date(),
-            changeFrequency: "weekly",
-            priority: 0.5,
+            priority: 0.7,
         },
     ];
 }

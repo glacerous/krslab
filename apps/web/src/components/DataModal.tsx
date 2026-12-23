@@ -438,7 +438,7 @@ export function DataModal({ isOpen, onClose, editSourceId }: DataModalProps) {
                                                     `Nama kampus / portal (mis. SiakadCloud, SIAM, SIMASTER):\n\nContoh potongan tabel (25 baris pertama):\n\`\`\`\n${sample}\n\`\`\``
                                                 );
                                                 window.open(
-                                                    `https://github.com/glacerous/krsplan/issues/new?title=${title}&body=${body}`,
+                                                    `https://github.com/glacerous/krslab/issues/new?title=${title}&body=${body}`,
                                                     "_blank",
                                                     "noopener,noreferrer"
                                                 );

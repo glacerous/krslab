@@ -2,23 +2,20 @@ import { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
     return {
-        name: "KRSlab - University KRS & Schedule Planner",
+        name: "KRSlab - Susun Jadwal Kuliah & KRS Anti-Bentrok",
         short_name: "KRSlab",
-        description: "Optimize your university academic schedule (KRS) instantly. Auto-resolve class conflicts and design your weekly layout.",
+        description: "Susun jadwal kuliah (KRS, IRS, FRS) anti-bentrok otomatis untuk mahasiswa Indonesia. Gratis tanpa akun.",
         start_url: "/",
         display: "standalone",
-        background_color: "#141413",
+        lang: "id",
+        categories: ["education", "productivity", "utilities"],
+        background_color: "#f9f9f8",
         theme_color: "#141413",
         icons: [
             {
                 src: "/icon.svg",
                 sizes: "any",
                 type: "image/svg+xml",
-            },
-            {
-                src: "/og-image.png",
-                sizes: "1200x630",
-                type: "image/png",
             }
         ],
     };

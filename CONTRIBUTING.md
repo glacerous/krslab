@@ -27,7 +27,7 @@ Short links store payloads in Upstash Redis. Local development works without it 
 
 ```bash
 pnpm -r exec tsc --noEmit
-pnpm --filter @krs/engine test
+pnpm test
 pnpm --filter web lint
 pnpm --filter web build
 ```

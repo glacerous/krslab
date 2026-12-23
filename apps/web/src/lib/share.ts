@@ -81,13 +81,94 @@ async function compressStream(format: CompressionFormat, input: Uint8Array): Pro
     return new Uint8Array(await readPromise);
 }
 
+const MAX_DECOMPRESSED_BYTES = 2 * 1024 * 1024; // 2 MB cap against deflate bombs
+const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+    return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isValidSubjectArray(value: unknown): value is Subject[] {
+    if (!Array.isArray(value)) return false;
+    return value.every((sub) => {
+        if (!isPlainObject(sub)) return false;
+        if (typeof sub.subjectId !== "string" || typeof sub.name !== "string") return false;
+        if (sub.sks !== undefined && (typeof sub.sks !== "number" || !Number.isFinite(sub.sks))) return false;
+        if (!Array.isArray(sub.classes)) return false;
+        return sub.classes.every((cls) =>
+            isPlainObject(cls) && typeof cls.classId === "string" && Array.isArray(cls.meetings)
+        );
+    });
+}
+
+export function isValidSharePayload(value: unknown): value is SharePayload {
+    if (!isPlainObject(value) || value.v !== 1) return false;
+
+    if (value.t === "plan") {
+        if (typeof value.name !== "string" || typeof value.sourceName !== "string") return false;
+        if (!isValidSubjectArray(value.subjects)) return false;
+        if (!isPlainObject(value.selectedClassBySubjectId)) return false;
+        const map = value.selectedClassBySubjectId;
+        for (const key of Object.keys(map)) {
+            if (FORBIDDEN_KEYS.has(key) || typeof map[key] !== "string") return false;
+        }
+        return true;
+    }
+
+    if (value.t === "catalog") {
+        return typeof value.name === "string" && isValidSubjectArray(value.subjects);
+    }
+
+    if (value.t === "workspace") {
+        if (!Array.isArray(value.datasources) || !Array.isArray(value.plans)) return false;
+        const validSources = value.datasources.every(
+            (ds) => isPlainObject(ds) && typeof ds.id === "string" && typeof ds.name === "string" && isValidSubjectArray(ds.subjects)
+        );
+        const validPlans = value.plans.every(
+            (p) => isPlainObject(p) && typeof p.id === "string" && typeof p.name === "string"
+        );
+        const validActivePlan = value.activePlanId === null || value.activePlanId === undefined || typeof value.activePlanId === "string";
+        const validActiveSource = value.activeDatasourceId === null || value.activeDatasourceId === undefined || typeof value.activeDatasourceId === "string";
+        return validSources && validPlans && validActivePlan && validActiveSource;
+    }
+
+    return false;
+}
+
 async function decompressStream(format: CompressionFormat, input: Uint8Array): Promise<Uint8Array> {
     const ds = new DecompressionStream(format);
-    const readPromise = new Response(ds.readable).arrayBuffer();
     const writer = ds.writable.getWriter();
-    await writer.write(new Uint8Array(input));
-    await writer.close();
-    return new Uint8Array(await readPromise);
+    const writePromise = writer.write(new Uint8Array(input)).then(() => writer.close());
+    // Prevent unhandled rejection if reader aborts early
+    writePromise.catch(() => {});
+
+    const reader = ds.readable.getReader();
+    const chunks: Uint8Array[] = [];
+    let totalBytes = 0;
+
+    try {
+        while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            totalBytes += value.byteLength;
+            if (totalBytes > MAX_DECOMPRESSED_BYTES) {
+                await reader.cancel();
+                throw new Error("Decompressed payload exceeds size limit");
+            }
+            chunks.push(value);
+        }
+    } finally {
+        reader.releaseLock();
+    }
+
+    await writePromise;
+    const output = new Uint8Array(totalBytes);
+    let offset = 0;
+    for (const chunk of chunks) {
+        output.set(chunk, offset);
+        offset += chunk.byteLength;
+    }
+    return output;
 }
 
 export async function copyTextToClipboard(text: string): Promise<boolean> {
@@ -266,10 +347,10 @@ export async function decodeSharePayload(encoded: string): Promise<SharePayload 
         if (Array.isArray(parsed) && parsed[0] === 2) {
             return expandCompactPlan(parsed as CompactPlanTuple);
         }
-        if (!parsed || parsed.v !== 1 || (parsed.t !== "plan" && parsed.t !== "workspace" && parsed.t !== "catalog")) {
+        if (!isValidSharePayload(parsed)) {
             return null;
         }
-        return parsed as SharePayload;
+        return parsed;
     } catch {
         return null;
     }

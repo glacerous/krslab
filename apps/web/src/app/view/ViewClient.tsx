@@ -70,7 +70,14 @@ export function ViewClient({ initialPayload }: { initialPayload?: SharePayload |
             setStatus("invalid");
             return;
         }
-        decodeSharePayload(decodeURIComponent(match[1])).then((decoded) => {
+        let encodedParam: string;
+        try {
+            encodedParam = decodeURIComponent(match[1]);
+        } catch {
+            setStatus("invalid");
+            return;
+        }
+        decodeSharePayload(encodedParam).then((decoded) => {
             if (cancelled) return;
             if (!decoded) {
                 setStatus("invalid");
@@ -224,7 +231,7 @@ export function ViewClient({ initialPayload }: { initialPayload?: SharePayload |
                             {payload.name}
                         </h1>
                         <p className="text-xs text-[#6e6e77] dark:text-[#a1a1aa]">
-                            {payload.subjects.length} {language === "id" ? "mata kuliah" : "courses"} · {totalClasses} {language === "id" ? "kelas — tinggal pilih matkul, tanpa impor tabel lagi" : "classes — pick courses directly, no table import needed"}
+                            {payload.subjects.length} {language === "id" ? "mata kuliah" : "courses"} · {totalClasses} {language === "id" ? "kelas, tinggal pilih matkul tanpa impor tabel lagi" : "classes, pick courses directly without re-importing"}
                         </p>
                     </div>
 

@@ -9,6 +9,7 @@
         "start": "next start",
         "lint": "next lint",
         "check:changelog-media": "node scripts/check-changelog-media.mjs",
+        "test": "node scripts/test-share.mjs",
         "test:e2e": "playwright test"
     },
     "dependencies": {

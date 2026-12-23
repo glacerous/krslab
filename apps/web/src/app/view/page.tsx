@@ -30,6 +30,7 @@ export function generateMetadata({ searchParams }: ViewPageProps): Metadata {
         return {
             title,
             description,
+            robots: { index: false, follow: true },
             openGraph: {
                 title,
                 description,
@@ -55,6 +56,7 @@ export function generateMetadata({ searchParams }: ViewPageProps): Metadata {
     return {
         title,
         description,
+        robots: { index: false, follow: true },
         openGraph: {
             title,
             description,

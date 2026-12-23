@@ -1502,9 +1502,7 @@ function WorkspaceContent() {
         toast.info(`Deleted ${planName}`);
     };
 
-    // ==========================================
-    // ONBOARDING / EMPTY STATE (0 Datasources)
-    // ==========================================
+    // Onboarding empty state when no datasources exist
     if (!_hasHydrated || !mounted) {
         return (
             <div
@@ -1538,6 +1536,14 @@ function WorkspaceContent() {
                         Loading studio...
                     </span>
                 </div>
+                <noscript>
+                    <h1>KRSlab — Susun Jadwal Kuliah &amp; KRS Anti-Bentrok Gratis</h1>
+                    <p>
+                        Aplikasi susun jadwal kuliah (KRS, IRS, FRS) anti-bentrok untuk SiakadCloud, SIMASTER UGM,
+                        SIAK-NG UI, SIX ITB, SIAM UB, MyITS, iGracias, eCampuz, BIMA UPNYK, BINUS, dan Excel.
+                    </p>
+                    <a href="/changelog">Changelog</a>
+                </noscript>
             </div>
         );
     }

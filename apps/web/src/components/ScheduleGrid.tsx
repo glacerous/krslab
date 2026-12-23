@@ -775,9 +775,7 @@ export const ScheduleGrid = memo(function ScheduleGrid({
         return list;
     }, [selectedClasses, allSubjects, droppedOptimisticPicks]);
 
-    // =========================================================
-    // POINTER DRAG HANDLERS (Butter-smooth, 60fps, no browser ghost)
-    // =========================================================
+    // Pointer drag handlers for moving cards between class slots
     const handlePointerDown = (
         e: React.PointerEvent<HTMLDivElement>,
         cls: any,

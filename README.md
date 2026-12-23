@@ -6,11 +6,19 @@
 
 Open-source university course (KRS) schedule planner built for Indonesian campus portals. Paste a course table from your campus portal, inspect clashes on a weekly grid, generate conflict-free schedules with custom rules, and share plans via a short link.
 
+![KRSlab preview](./apps/web/public/share-og.png)
+
 ## How it works
 
 1. **Local-first workspace:** Course sources, plans, locked sections, and solver rules live in browser `localStorage` via Zustand (`apps/web/src/lib/store.ts`). No account is required.
 2. **Client-side parser & solver (`@krs/engine`):** Table parsing, clash detection, and schedule generation run directly in the browser (`packages/engine/src`).
-3. **Link sharing (`/v/[id]` & `/view`):** Clicking **Bagikan -> Salin Link Jadwal** compresses the plan with `deflate-raw` and stores it in Upstash Redis (`POST /api/share`) to return a short `/v/<id>` URL. If Redis is not configured, it falls back to a self-contained `/view#s=...` URL.
+3. **Link sharing (`/v/[id]` & `/view`):** Clicking **Bagikan -> Salin Link Jadwal** (*Share -> Copy Schedule Link*) compresses the plan with `deflate-raw` and stores it in Upstash Redis (`POST /api/share`) to return a short `/v/<id>` URL. If Redis is not configured, it falls back to a self-contained `/view#s=...` URL.
+
+## Design choices & current limits
+
+- **No account required:** Course data stays in browser `localStorage` so students can plan immediately without signing up. Moving between devices uses share links.
+- **Hardened share API:** `POST /api/share` validates payload schemas, caps UTF-8 body size at 256 KB, rate-limits by hashed IP (20 req/min via Redis), and caps decompression at 2 MB on decode.
+- **Known parser limits:** Campus portals change HTML table layouts often. Heavily merged cells or unusual multi-row schedules may need manual edits or a parser fix (report samples via GitHub Issues).
 
 ## Supported inputs
 
@@ -45,7 +53,7 @@ Without these variables, sharing automatically falls back to `/view#s=...`.
 
 ```bash
 pnpm -r exec tsc --noEmit     # Typecheck all workspaces
-pnpm --filter @krs/engine test # Run parser and solver tests (Vitest)
+pnpm test                      # Run engine unit tests and share security checks
 pnpm --filter web lint         # Lint Next.js app
 pnpm --filter web build        # Production build + changelog media check
 ```

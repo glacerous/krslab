@@ -2,18 +2,15 @@ import { cache } from "react";
 import type { Metadata } from "next";
 import { ViewClient } from "@/app/view/ViewClient";
 import { getShareRecord } from "@/lib/redis";
-import type { SharePayload } from "@/lib/share";
+import { isValidSharePayload, type SharePayload } from "@/lib/share";
 
 const loadSharePayload = cache(async (id: string): Promise<SharePayload | null> => {
     if (!id || !/^[A-Za-z0-9_-]{4,32}$/.test(id)) return null;
     const raw = await getShareRecord(id);
     if (!raw) return null;
     try {
-        const parsed = JSON.parse(raw);
-        if (!parsed || parsed.v !== 1 || (parsed.t !== "plan" && parsed.t !== "workspace" && parsed.t !== "catalog")) {
-            return null;
-        }
-        return parsed as SharePayload;
+        const parsed: unknown = JSON.parse(raw);
+        return isValidSharePayload(parsed) ? parsed : null;
     } catch {
         return null;
     }
@@ -26,6 +23,7 @@ export async function generateMetadata({ params }: { params: { id: string } }): 
         return {
             title: "Jadwal KRS | KRSlab",
             description: "Lihat jadwal kuliah mingguan atau salin ke ruang kerjamu di KRSlab.",
+            robots: { index: false, follow: true },
             openGraph: {
                 title: "Jadwal KRS | KRSlab",
                 description: "Lihat jadwal kuliah mingguan atau salin ke ruang kerjamu di KRSlab.",
@@ -49,6 +47,7 @@ export async function generateMetadata({ params }: { params: { id: string } }): 
         return {
             title,
             description,
+            robots: { index: false, follow: true },
             openGraph: {
                 title,
                 description,
@@ -71,6 +70,7 @@ export async function generateMetadata({ params }: { params: { id: string } }): 
         return {
             title,
             description,
+            robots: { index: false, follow: true },
             openGraph: {
                 title,
                 description,
@@ -94,6 +94,7 @@ export async function generateMetadata({ params }: { params: { id: string } }): 
     return {
         title,
         description,
+        robots: { index: false, follow: true },
         openGraph: {
             title,
             description,

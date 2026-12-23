@@ -5,6 +5,7 @@ import { useTheme } from "next-themes";
 import { Sun, Moon } from "lucide-react";
 import { switchThemeWithTransition, switchLanguageWithTransition } from "@/lib/theme-transition";
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { BrandLogo } from "@/components/BrandLogo";
 import { getTutorialVideo } from "@/lib/onboarding/content";
 import { getTranslation } from "@/lib/i18n";
@@ -154,7 +155,7 @@ export function WelcomeScreen({ isOpen, onContinue, onWatchIntro }: WelcomeScree
 
                 {/* 3. Two Unboxed Typographic Entry Rows (Separated by Hairlines, Zero Card Boxes) */}
                 <div className="divide-y divide-[#e6e6e3] dark:divide-[#27272c] border-y border-[#e6e6e3] dark:border-[#27272c]">
-                    {/* Row 1 — Local Browser Workspace (Primary Interactive Row) */}
+                    {/* Row 1: Local browser workspace */}
                     <div
                         id="welcome-continue-btn"
                         role="button"
@@ -193,7 +194,7 @@ export function WelcomeScreen({ isOpen, onContinue, onWatchIntro }: WelcomeScree
                         </span>
                     </div>
 
-                    {/* Row 2 — Cloud Sync Account (Coming Soon Row) */}
+                    {/* Row 2: Cloud sync (coming soon) */}
                     <div className="py-4 flex items-baseline justify-between opacity-60 select-none">
                         <div className="flex items-baseline gap-3.5">
                             <span className="font-doodle text-[19px] font-bold text-[#6e6e77] w-5 shrink-0">
@@ -303,9 +304,12 @@ export function WelcomeScreen({ isOpen, onContinue, onWatchIntro }: WelcomeScree
                 </div>
             </main>
 
-            {/* Empty bottom space to balance vertical flex centering */}
-            <footer className="max-w-3xl w-full mx-auto opacity-0 pointer-events-none pb-2 text-[12px]">
-                krslab
+            {/* Quiet crawlable footer link */}
+            <footer className="max-w-3xl w-full mx-auto pb-2 flex items-center justify-between text-[12px] text-[#6e6e77] dark:text-[#a1a1aa]">
+                <span>krslab</span>
+                <Link href="/changelog" className="hover:text-[#141413] dark:hover:text-[#f4f4f6] transition-colors">
+                    Changelog
+                </Link>
             </footer>
         </div>
     );
