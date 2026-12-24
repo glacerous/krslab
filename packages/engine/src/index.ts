@@ -24,7 +24,7 @@ export const DAY_NORMALIZATION_MAP: Record<string, string> = {
 export function normalizeDay(dayRaw: string): string | null {
   if (!dayRaw) return null;
   const clean = dayRaw.trim().toLowerCase().replace(/[^a-z']/g, "");
-  return DAY_NORMALIZATION_MAP[clean] || null;
+  return Object.prototype.hasOwnProperty.call(DAY_NORMALIZATION_MAP, clean) ? DAY_NORMALIZATION_MAP[clean] : null;
 }
 
 export function normalizeTime(timeStr: string): string {
@@ -43,7 +43,7 @@ export function parseAndNormalizeTimeRange(timeStr: string): { start: string; en
   // Clean timezone markers like WIB, WITA, WIT, UTC, GMT
   let cleaned = timeStr.replace(/\b(wib|wita|wit|utc|gmt)\b/gi, "").trim();
   // Normalize range separators "s/d", "s.d.", "sd", "to", "sampai" to "-"
-  cleaned = cleaned.replace(/\s+(s\/d|s\.d\.|sd|to|sampai)\s+/gi, "-");
+  cleaned = cleaned.replace(/\s*(s\/d|s\.d\.|sd|to|sampai)\s*/gi, "-");
   // Normalize dot notation e.g. "07.30 - 10.00" -> "07:30 - 10:00"
   cleaned = cleaned.replace(/(\d{1,2})\.(\d{2})/g, "$1:$2");
   // Remove spaces around hyphens
@@ -580,9 +580,12 @@ export function checkMeetingConflict(m1: MeetingRaw, m2: MeetingRaw): boolean {
     const [endH2, endM2] = m2.end.split(":").map(Number);
 
     const start1 = startH1 * 60 + (startM1 || 0);
-    const end1 = endH1 * 60 + (endM1 || 0);
+    let end1 = endH1 * 60 + (endM1 || 0);
     const start2 = startH2 * 60 + (startM2 || 0);
-    const end2 = endH2 * 60 + (endM2 || 0);
+    let end2 = endH2 * 60 + (endM2 || 0);
+    if (!Number.isFinite(start1) || !Number.isFinite(end1) || !Number.isFinite(start2) || !Number.isFinite(end2)) return false;
+    if (end1 < start1 || (end1 === 0 && start1 > 0)) end1 += 1440;
+    if (end2 < start2 || (end2 === 0 && start2 > 0)) end2 += 1440;
 
     return Math.max(start1, start2) < Math.min(end1, end2);
   } catch (e) {
