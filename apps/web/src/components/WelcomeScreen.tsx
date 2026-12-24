@@ -121,34 +121,34 @@ export function WelcomeScreen({ isOpen, onContinue, onWatchIntro }: WelcomeScree
                 {/* Doodle Eyebrow */}
                 <span className="font-doodle text-[20px] font-bold text-[#5b82a6] dark:text-[#7dd3fc] mb-1 block leading-none">
                     {language === "id"
-                        ? "selamat datang di studio jadwalmu"
-                        : "welcome to your schedule studio"}
+                        ? "krs anti-bentrok"
+                        : "clash-free krs planner"}
                 </span>
 
                 {/* Headline */}
                 <h1 className="text-[24px] font-semibold tracking-tight leading-snug text-[#141413] dark:text-[#f4f4f6]">
                     {language === "id"
-                        ? "Susun KRS semestermu tanpa pusing bentrok."
-                        : "Plan your semester KRS without the clashes."}
+                        ? "Atur jadwal kuliah sebelum war KRS."
+                        : "Sort your classes before KRS opens."}
                 </h1>
 
                 {/* Subtext */}
                 <p className="text-[14px] text-[#6e6e77] dark:text-[#a1a1aa] leading-relaxed mt-2 mb-5">
                     {language === "id" ? (
                         <>
-                            Tempel tabel jadwal kampusmu, geser kelas di kanvas, dan temukan setiap kombinasi{" "}
+                            Tempel tabel dari portal kampus, geser kelas langsung di grid, dan cari kombinasi yang{" "}
                             <span className="text-[#141413] dark:text-white font-medium nexvyn-dash">
-                                bebas bentrok
+                                tidak bentrok
                             </span>
                             .
                         </>
                     ) : (
                         <>
-                            Import your campus schedule table, drag classes around the grid, and find every{" "}
+                            Paste your campus table, swap classes on the grid, and pick a schedule that&apos;s{" "}
                             <span className="text-[#141413] dark:text-white font-medium nexvyn-dash">
                                 conflict-free
-                            </span>{" "}
-                            combination.
+                            </span>
+                            .
                         </>
                     )}
                 </p>
