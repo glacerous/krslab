@@ -852,24 +852,30 @@ export const ScheduleGrid = memo(function ScheduleGrid({
                 state.isDragging = true;
                 setIsDragging(true);
 
-                // Cache hit-test rects once at drag start to avoid per-frame layout flushes
+                // Cache hit-test rects now and refresh once after React commits newly mounted ghost slots
                 const leftPanelRect = document.getElementById("tour-course-panel")?.getBoundingClientRect();
                 cachedLeftPanelRightRef.current =
                     onRemoveSubject && leftPanelRect && leftPanelRect.width > 0
                         ? leftPanelRect.right
                         : null;
 
-                const ghostNodes = gridRef.current?.querySelectorAll("[data-ghost-class-id]") || [];
-                cachedGhostRectsRef.current = Array.from(ghostNodes).map((el) => {
-                    const r = el.getBoundingClientRect();
-                    return {
-                        classId: el.getAttribute("data-ghost-class-id") || "",
-                        left: r.left,
-                        right: r.right,
-                        top: r.top,
-                        bottom: r.bottom,
-                    };
-                }).filter((g) => g.classId);
+                const refreshGhostRects = () => {
+                    const ghostNodes = gridRef.current?.querySelectorAll("[data-ghost-class-id]") || [];
+                    cachedGhostRectsRef.current = Array.from(ghostNodes).map((el) => {
+                        const r = el.getBoundingClientRect();
+                        return {
+                            classId: el.getAttribute("data-ghost-class-id") || "",
+                            left: r.left,
+                            right: r.right,
+                            top: r.top,
+                            bottom: r.bottom,
+                        };
+                    }).filter((g) => g.classId);
+                };
+                refreshGhostRects();
+                requestAnimationFrame(() => {
+                    if (pointerDragRef.current?.isMoved) refreshGhostRects();
+                });
 
                 const rect = state.targetElem.getBoundingClientRect();
                 setFloatingCard({
@@ -1323,7 +1329,7 @@ export const ScheduleGrid = memo(function ScheduleGrid({
                                                               }),
                                                         opacity: isThisCardDragging ? 0 : 1, // Floating portal renders above everything while dragging
                                                         willChange: isThisCardJustDropped ? "left, top, height, width" : undefined,
-                                                        transition: prefersReducedMotion
+                                                        transition: prefersReducedMotion || (isDragging && !isThisCardDragging)
                                                             ? "none"
                                                             : isThisCardDragging || isThisCardJustDropped
                                                             ? (isSpringingBack ? "transform 200ms ease-out" : "none")
@@ -1577,10 +1583,11 @@ export const ScheduleGrid = memo(function ScheduleGrid({
                         zIndex: 9999,
                         pointerEvents: "none",
                         transform: `translate3d(${floatingCard.initialDx}px, ${floatingCard.initialDy}px, 0) scale(1.02)`,
-                        willChange: "transform, opacity",
+                        willChange: "transform",
+                        contain: "layout paint",
                     }}
                     className={cn(
-                        "rounded-xl p-2.5 flex flex-col justify-start select-none overflow-hidden shadow-2xl transition-colors duration-150",
+                        "rounded-xl p-2.5 flex flex-col justify-start select-none overflow-hidden shadow-lg",
                         isOverRemoveZone || floatingCard.removing
                             ? "bg-rose-50 dark:bg-rose-950/95 border border-rose-400 dark:border-rose-500 ring-2 ring-rose-500"
                             : "bg-white dark:bg-[#202027] border border-[#dcdcd6] dark:border-[#343440] ring-2 ring-[#141413] dark:ring-[#f4f4f6]"

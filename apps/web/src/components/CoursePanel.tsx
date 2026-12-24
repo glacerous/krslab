@@ -204,6 +204,45 @@ export const CoursePanel = memo(function CoursePanel({
         };
         didSidebarDragRef.current = false;
 
+        let cachedGridRect: DOMRect | null = null;
+        let cachedGhostTargets: Array<{
+            classId: string;
+            left: number;
+            right: number;
+            top: number;
+            bottom: number;
+            width: number;
+            height: number;
+            className: string | null;
+            timeText: string | null;
+        }> = [];
+
+        const refreshDragRects = () => {
+            const gridElem = document.getElementById("krs-grid-capture");
+            cachedGridRect = gridElem?.getBoundingClientRect() ?? null;
+            const ghostNodes = document.querySelectorAll<HTMLElement>("[data-ghost-class-id]");
+            cachedGhostTargets = [];
+            for (let i = 0; i < ghostNodes.length; i++) {
+                const node = ghostNodes[i]!;
+                const cId = node.dataset.ghostClassId;
+                if (!cId) continue;
+                const r = node.getBoundingClientRect();
+                const cls = sub.classes.find((c) => c.classId === cId);
+                const firstMeeting = cls?.meetings?.[0];
+                cachedGhostTargets.push({
+                    classId: cId,
+                    left: r.left,
+                    right: r.right,
+                    top: r.top,
+                    bottom: r.bottom,
+                    width: r.width,
+                    height: r.height,
+                    className: cls?.className ?? null,
+                    timeText: firstMeeting ? `${firstMeeting.start}-${firstMeeting.end}` : null,
+                });
+            }
+        };
+
         const updateVisualFrame = () => {
             dragRafRef.current = null;
             const st = sidebarDragStateRef.current;
@@ -215,8 +254,7 @@ export const CoursePanel = memo(function CoursePanel({
                 floatingDragCardRef.current.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(${st.inGrid ? 1 : 1.03})`;
             }
 
-            const gridElem = document.getElementById("krs-grid-capture");
-            const gridRect = gridElem?.getBoundingClientRect();
+            const gridRect = cachedGridRect;
             const nextInGrid = Boolean(
                 gridRect &&
                 st.lastX >= gridRect.left &&
@@ -232,21 +270,14 @@ export const CoursePanel = memo(function CoursePanel({
             let nextGhostTime: string | null = null;
 
             if (nextInGrid) {
-                const ghostNodes = document.querySelectorAll<HTMLElement>("[data-ghost-class-id]");
-                for (let i = 0; i < ghostNodes.length; i++) {
-                    const node = ghostNodes[i]!;
-                    const r = node.getBoundingClientRect();
-                    if (st.lastX >= r.left && st.lastX <= r.right && st.lastY >= r.top && st.lastY <= r.bottom) {
-                        const cId = node.dataset.ghostClassId ?? null;
-                        if (cId) {
-                            nextGhostId = cId;
-                            nextGhostW = r.width;
-                            nextGhostH = r.height;
-                            const cls = st.subject.classes.find((c) => c.classId === cId);
-                            nextGhostLabel = cls?.className ?? null;
-                            const firstMeeting = cls?.meetings?.[0];
-                            nextGhostTime = firstMeeting ? `${firstMeeting.start}-${firstMeeting.end}` : null;
-                        }
+                for (let i = 0; i < cachedGhostTargets.length; i++) {
+                    const g = cachedGhostTargets[i]!;
+                    if (st.lastX >= g.left && st.lastX <= g.right && st.lastY >= g.top && st.lastY <= g.bottom) {
+                        nextGhostId = g.classId;
+                        nextGhostW = g.width;
+                        nextGhostH = g.height;
+                        nextGhostLabel = g.className;
+                        nextGhostTime = g.timeText;
                         break;
                     }
                 }
@@ -285,6 +316,10 @@ export const CoursePanel = memo(function CoursePanel({
                 st.active = true;
                 didSidebarDragRef.current = true;
                 onHoverSubject?.(st.subject.subjectId);
+                refreshDragRects();
+                requestAnimationFrame(() => {
+                    if (sidebarDragStateRef.current?.active) refreshDragRects();
+                });
                 setSidebarDrag({
                     subject: st.subject,
                     startX: st.startX,
