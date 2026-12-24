@@ -70,15 +70,19 @@ export async function getShareRecord(id: string): Promise<string | null> {
     const cfg = getRedisConfig();
     if (!cfg) return null;
 
-    const res = await fetch(`${cfg.url}/get/${encodeURIComponent(`krs:share:${id}`)}`, {
-        headers: {
-            Authorization: `Bearer ${cfg.token}`
-        },
-        cache: "no-store",
-        signal: AbortSignal.timeout(REDIS_TIMEOUT_MS)
-    });
-    if (!res.ok) return null;
+    try {
+        const res = await fetch(`${cfg.url}/get/${encodeURIComponent(`krs:share:${id}`)}`, {
+            headers: {
+                Authorization: `Bearer ${cfg.token}`
+            },
+            cache: "no-store",
+            signal: AbortSignal.timeout(REDIS_TIMEOUT_MS)
+        });
+        if (!res.ok) return null;
 
-    const data = (await res.json()) as { result?: string | null };
-    return typeof data.result === "string" ? data.result : null;
+        const data = (await res.json()) as { result?: string | null };
+        return typeof data.result === "string" ? data.result : null;
+    } catch {
+        return null;
+    }
 }
