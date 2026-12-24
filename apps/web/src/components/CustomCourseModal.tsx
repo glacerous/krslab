@@ -36,6 +36,7 @@ function normalizeTimeInput(val: string): string {
 export function CustomCourseModal({ isOpen, onClose }: CustomCourseModalProps) {
     const {
         datasources,
+        plans,
         activeDatasourceId,
         activePlanId,
         addSubjectToDatasource,
@@ -133,11 +134,21 @@ export function CustomCourseModal({ isOpen, onClose }: CustomCourseModalProps) {
             const sec = sections[i];
             const normStart = normalizeTimeInput(sec.start);
             const normEnd = normalizeTimeInput(sec.end);
-            if (!/^\d{2}:\d{2}$/.test(normStart) || !/^\d{2}:\d{2}$/.test(normEnd)) {
+            const timeMatch = (t: string) => {
+                const m = /^(\d{2}):(\d{2})$/.exec(t);
+                if (!m) return null;
+                const hh = Number(m[1]);
+                const mm = Number(m[2]);
+                if (hh < 0 || hh > 23 || mm < 0 || mm > 59) return null;
+                return hh * 60 + mm;
+            };
+            const startMin = timeMatch(normStart);
+            const endMin = timeMatch(normEnd);
+            if (startMin === null || endMin === null || endMin <= startMin) {
                 toast.error(
                     isId
-                        ? `Format waktu tidak valid pada kelas ${sec.className || i + 1} (contoh: 08:00)`
-                        : `Invalid time format in section ${sec.className || i + 1} (e.g. 08:00)`
+                        ? `Waktu tidak valid pada kelas ${sec.className || i + 1} (pastikan 00:00-23:59 dan selesai > mulai)`
+                        : `Invalid time in section ${sec.className || i + 1} (use 00:00-23:59 and end > start)`
                 );
                 return;
             }
@@ -157,6 +168,8 @@ export function CustomCourseModal({ isOpen, onClose }: CustomCourseModalProps) {
                 );
                 targetDsId = created.datasourceId;
                 targetPlanId = created.planId;
+            } else if (targetPlanId && !plans.some((p) => p.id === targetPlanId && p.datasourceId === targetDsId)) {
+                targetPlanId = plans.find((p) => p.datasourceId === targetDsId)?.id ?? null;
             }
 
             const subjectId = `custom_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;

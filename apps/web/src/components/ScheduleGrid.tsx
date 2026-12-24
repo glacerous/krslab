@@ -305,10 +305,10 @@ export const ScheduleGrid = memo(function ScheduleGrid({
             if (pointerDragRef.current) cancelActiveDrag();
         };
         const handleGlobalPointerUp = () => {
-            if (pointerDragRef.current) cancelActiveDrag();
+            if (pointerDragRef.current && springTimeoutRef.current === null) cancelActiveDrag();
         };
         const handleGlobalPointerCancel = () => {
-            if (pointerDragRef.current) cancelActiveDrag();
+            if (pointerDragRef.current && springTimeoutRef.current === null) cancelActiveDrag();
         };
 
         window.addEventListener("blur", handleWindowBlur);
@@ -933,7 +933,8 @@ export const ScheduleGrid = memo(function ScheduleGrid({
 
     const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
         const state = pointerDragRef.current;
-        if (!state) return;
+        if (!state || e.pointerId !== state.pointerId) return;
+        e.stopPropagation();
 
         if (rafIdRef.current !== null) {
             cancelAnimationFrame(rafIdRef.current);

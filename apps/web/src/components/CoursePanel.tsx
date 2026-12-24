@@ -77,12 +77,14 @@ export const CoursePanel = memo(function CoursePanel({
     const [searchQuery, setSearchQuery] = useState("");
     const [expandedSubjectId, setExpandedSubjectId] = useState<string | null>(null);
 
-    // Selected courses list
+    // Selected courses list (O(N+M) via Set)
+    const selectedSubjectIdSet = useMemo(
+        () => new Set(plan.selectedSubjectIds ?? []),
+        [plan.selectedSubjectIds]
+    );
     const selectedSubjects = useMemo(() => {
-        return datasource.subjects.filter((s) =>
-            (plan.selectedSubjectIds ?? []).includes(s.subjectId)
-        );
-    }, [datasource.subjects, plan.selectedSubjectIds]);
+        return datasource.subjects.filter((s) => selectedSubjectIdSet.has(s.subjectId));
+    }, [datasource.subjects, selectedSubjectIdSet]);
 
     // Filtered catalog courses
     const filteredCatalog = useMemo(() => {
@@ -90,8 +92,8 @@ export const CoursePanel = memo(function CoursePanel({
         if (!query) return datasource.subjects;
         return datasource.subjects.filter(
             (s) =>
-                s.name.toLowerCase().includes(query) ||
-                s.code.toLowerCase().includes(query)
+                (s.name ?? "").toLowerCase().includes(query) ||
+                (s.code ?? "").toLowerCase().includes(query)
         );
     }, [datasource.subjects, searchQuery]);
 
@@ -131,8 +133,13 @@ export const CoursePanel = memo(function CoursePanel({
     const didSidebarDragRef = useRef(false);
     const dragRafRef = useRef<number | null>(null);
     const dragSettleTimeoutRef = useRef<number | null>(null);
+    const dragListenersCleanupRef = useRef<(() => void) | null>(null);
 
     const cleanupSidebarDrag = useCallback(() => {
+        if (dragListenersCleanupRef.current) {
+            dragListenersCleanupRef.current();
+            dragListenersCleanupRef.current = null;
+        }
         if (dragRafRef.current !== null) {
             cancelAnimationFrame(dragRafRef.current);
             dragRafRef.current = null;
@@ -145,6 +152,7 @@ export const CoursePanel = memo(function CoursePanel({
             onHoverClass?.(null);
             onHoverSubject?.(null);
         }
+        didSidebarDragRef.current = false;
         sidebarDragStateRef.current = null;
         setSidebarDrag(null);
     }, [onHoverClass, onHoverSubject]);
@@ -304,9 +312,10 @@ export const CoursePanel = memo(function CoursePanel({
             const st = sidebarDragStateRef.current;
             if (!st || endEvent.pointerId !== st.pointerId) return;
 
-            window.removeEventListener("pointermove", handlePointerMove);
-            window.removeEventListener("pointerup", handlePointerUp);
-            window.removeEventListener("pointercancel", handlePointerCancel);
+            if (dragListenersCleanupRef.current) {
+                dragListenersCleanupRef.current();
+                dragListenersCleanupRef.current = null;
+            }
 
             if (dragRafRef.current !== null) {
                 cancelAnimationFrame(dragRafRef.current);
@@ -361,6 +370,13 @@ export const CoursePanel = memo(function CoursePanel({
 
         const handlePointerUp = (upEvent: PointerEvent) => finishGesture(upEvent, false);
         const handlePointerCancel = (cancelEvent: PointerEvent) => finishGesture(cancelEvent, true);
+
+        const removeListeners = () => {
+            window.removeEventListener("pointermove", handlePointerMove);
+            window.removeEventListener("pointerup", handlePointerUp);
+            window.removeEventListener("pointercancel", handlePointerCancel);
+        };
+        dragListenersCleanupRef.current = removeListeners;
 
         window.addEventListener("pointermove", handlePointerMove);
         window.addEventListener("pointerup", handlePointerUp);

@@ -263,7 +263,7 @@ function RuleCard({ rule, onToggle, onRemove, onUpdate }: {
                         <h3 className="text-[13px] font-semibold text-[#141413] dark:text-[#f4f4f6]">
                             {rule.label}
                         </h3>
-                        {rule.type === "noDay" && (rule as NoDayRule).days.length === 0 && (
+                        {rule.type === "noDay" && (!Array.isArray((rule as NoDayRule).days) || (rule as NoDayRule).days.length === 0) && (
                             <span className="text-[11px] text-[#a1a1aa] font-mono mt-0.5 block">
                                 tap days below to ban
                             </span>
@@ -349,11 +349,12 @@ function Switch({ checked, onChange }: { checked: boolean; onChange: () => void 
 
 function NoDayPicker({ selectedDays, onChange }: { selectedDays: Day[]; onChange: (days: Day[]) => void }) {
     const language = useAppStore((s) => s.language);
+    const safeDays = Array.isArray(selectedDays) ? selectedDays : [];
     const toggleDay = (day: Day) => {
-        if (selectedDays.includes(day)) {
-            onChange(selectedDays.filter((d) => d !== day));
+        if (safeDays.includes(day)) {
+            onChange(safeDays.filter((d) => d !== day));
         } else {
-            onChange([...selectedDays, day]);
+            onChange([...safeDays, day]);
         }
     };
 
@@ -364,7 +365,7 @@ function NoDayPicker({ selectedDays, onChange }: { selectedDays: Day[]; onChange
             </p>
             <div className="flex flex-wrap gap-1.5">
                 {DAYS.map((day) => {
-                    const isSelected = selectedDays.includes(day);
+                    const isSelected = safeDays.includes(day);
                     return (
                         <button
                             key={day}
@@ -400,9 +401,12 @@ function TimeWindowPicker({ earliestMin, latestMin, onChange }: {
     const handleTimeChange = (type: "start" | "end", val: string) => {
         if (!val) return;
         const [h, m] = val.split(":").map(Number);
+        if (!Number.isFinite(h) || !Number.isFinite(m) || h < 0 || h > 23 || m < 0 || m > 59) return;
         const total = h * 60 + m;
-        if (type === "start") onChange(total, latestMin ?? 1080);
-        else onChange(earliestMin ?? 480, total);
+        const nextStart = type === "start" ? total : (earliestMin ?? 480);
+        const nextEnd = type === "end" ? total : (latestMin ?? 1080);
+        if (nextStart >= nextEnd) return;
+        onChange(nextStart, nextEnd);
     };
 
     return (

@@ -13,12 +13,13 @@ type ViewPageProps = {
 };
 
 export function generateMetadata({ searchParams }: ViewPageProps): Metadata {
+    const sanitizeParam = (v: string | undefined, max = 60) => (v ?? "").replace(/[\r\n\t]+/g, " ").trim().slice(0, max);
     const mode = searchParams?.mode;
-    const planName = searchParams?.n?.trim();
-    const sks = searchParams?.sks?.trim();
-    const courseCount = searchParams?.c?.trim();
-    const planCount = searchParams?.p?.trim();
-    const dsCount = searchParams?.ds?.trim();
+    const planName = sanitizeParam(searchParams?.n);
+    const sks = /^\d{1,3}$/.test(searchParams?.sks?.trim() ?? "") ? searchParams!.sks!.trim() : "";
+    const courseCount = /^\d{1,3}$/.test(searchParams?.c?.trim() ?? "") ? searchParams!.c!.trim() : "";
+    const planCount = /^\d{1,3}$/.test(searchParams?.p?.trim() ?? "") ? searchParams!.p!.trim() : "";
+    const dsCount = /^\d{1,3}$/.test(searchParams?.ds?.trim() ?? "") ? searchParams!.ds!.trim() : "";
 
     if (mode === "workspace") {
         const title = planCount

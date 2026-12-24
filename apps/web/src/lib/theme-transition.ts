@@ -47,9 +47,11 @@ export function switchThemeWithTransition(
             setTheme(nextTheme);
         });
     });
-    transition.finished.finally(() => {
-        root.removeAttribute("data-theme-transition");
-    });
+    transition.finished
+        .catch(() => {})
+        .finally(() => {
+            root.removeAttribute("data-theme-transition");
+        });
 }
 
 /** Switches EN/ID language with a directional editorial crossfade View Transition when supported. */
@@ -74,7 +76,9 @@ export function switchLanguageWithTransition(
             setLanguage(nextLang);
         });
     });
-    transition.finished.finally(() => {
-        root.removeAttribute("data-lang-transition");
-    });
+    transition.finished
+        .catch(() => {})
+        .finally(() => {
+            root.removeAttribute("data-lang-transition");
+        });
 }
