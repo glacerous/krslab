@@ -1524,6 +1524,7 @@ export const useAppStore = create<AppStore>()(
             version: 1,
             storage: createJSONStorage(() => ({
                 getItem: (name) => {
+                    if (typeof window === "undefined") return null;
                     try {
                         return window.localStorage.getItem(name);
                     } catch {
@@ -1531,6 +1532,7 @@ export const useAppStore = create<AppStore>()(
                     }
                 },
                 setItem: (name, value) => {
+                    if (typeof window === "undefined") return;
                     try {
                         window.localStorage.setItem(name, value);
                     } catch (err) {
@@ -1538,6 +1540,7 @@ export const useAppStore = create<AppStore>()(
                     }
                 },
                 removeItem: (name) => {
+                    if (typeof window === "undefined") return;
                     try {
                         window.localStorage.removeItem(name);
                     } catch {
