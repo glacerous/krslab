@@ -1,7 +1,7 @@
 # KRSlab
 
 [![CI](https://github.com/glacerous/krslab/actions/workflows/ci.yml/badge.svg)](https://github.com/glacerous/krslab/actions/workflows/ci.yml)
-[![Live App](https://img.shields.io/badge/app-krslab.vercel.app-141413)](https://krslab.vercel.app)
+[![Live App](https://img.shields.io/badge/app-krslab.web.id-141413)](https://krslab.web.id)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 
 Open-source university course (KRS) schedule planner built for Indonesian campus portals. Paste a course table from your campus portal, inspect clashes on a weekly grid, generate conflict-free schedules with custom rules, and share plans via a short link.

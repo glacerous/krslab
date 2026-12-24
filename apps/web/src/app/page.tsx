@@ -1344,7 +1344,7 @@ function WorkspaceContent() {
         ctx.fillStyle = isDark ? "#26262e" : "#e6e6e3";
         ctx.fillRect(0, baseCanvas.height, out.width, 2);
 
-        // Left: Plan name + SKS | Right: krslab.vercel.app
+        // Left: Plan name + SKS | Right: krslab.web.id
         ctx.font = "500 22px Inter, -apple-system, sans-serif";
         ctx.fillStyle = isDark ? "#a1a1aa" : "#6e6e77";
         ctx.textBaseline = "middle";
@@ -1353,7 +1353,7 @@ function WorkspaceContent() {
         ctx.fillText(`${activePlan?.name || "Schedule"} · ${totalSks} SKS`, 28, midY);
         ctx.textAlign = "right";
         ctx.fillStyle = isDark ? "#f4f4f0" : "#141413";
-        ctx.fillText("krslab.vercel.app", out.width - 28, midY);
+        ctx.fillText("krslab.web.id", out.width - 28, midY);
 
         return out;
     };
