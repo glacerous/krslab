@@ -88,6 +88,24 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
     return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function isValidStringMap(value: unknown): value is Record<string, string> {
+    if (!isPlainObject(value)) return false;
+    for (const key of Object.keys(value)) {
+        if (FORBIDDEN_KEYS.has(key) || typeof value[key] !== "string") return false;
+    }
+    return true;
+}
+
+function isValidMeeting(value: unknown): boolean {
+    if (!isPlainObject(value)) return false;
+    return (
+        typeof value.day === "string" &&
+        typeof value.start === "string" &&
+        typeof value.end === "string" &&
+        (value.room === undefined || typeof value.room === "string")
+    );
+}
+
 function isValidSubjectArray(value: unknown): value is Subject[] {
     if (!Array.isArray(value)) return false;
     return value.every((sub) => {
@@ -95,8 +113,12 @@ function isValidSubjectArray(value: unknown): value is Subject[] {
         if (typeof sub.subjectId !== "string" || typeof sub.name !== "string") return false;
         if (sub.sks !== undefined && (typeof sub.sks !== "number" || !Number.isFinite(sub.sks))) return false;
         if (!Array.isArray(sub.classes)) return false;
-        return sub.classes.every((cls) =>
-            isPlainObject(cls) && typeof cls.classId === "string" && Array.isArray(cls.meetings)
+        return sub.classes.every(
+            (cls) =>
+                isPlainObject(cls) &&
+                typeof cls.classId === "string" &&
+                Array.isArray(cls.meetings) &&
+                cls.meetings.every(isValidMeeting)
         );
     });
 }
@@ -107,12 +129,7 @@ export function isValidSharePayload(value: unknown): value is SharePayload {
     if (value.t === "plan") {
         if (typeof value.name !== "string" || typeof value.sourceName !== "string") return false;
         if (!isValidSubjectArray(value.subjects)) return false;
-        if (!isPlainObject(value.selectedClassBySubjectId)) return false;
-        const map = value.selectedClassBySubjectId;
-        for (const key of Object.keys(map)) {
-            if (FORBIDDEN_KEYS.has(key) || typeof map[key] !== "string") return false;
-        }
-        return true;
+        return isValidStringMap(value.selectedClassBySubjectId);
     }
 
     if (value.t === "catalog") {
@@ -125,7 +142,12 @@ export function isValidSharePayload(value: unknown): value is SharePayload {
             (ds) => isPlainObject(ds) && typeof ds.id === "string" && typeof ds.name === "string" && isValidSubjectArray(ds.subjects)
         );
         const validPlans = value.plans.every(
-            (p) => isPlainObject(p) && typeof p.id === "string" && typeof p.name === "string"
+            (p) =>
+                isPlainObject(p) &&
+                typeof p.id === "string" &&
+                typeof p.name === "string" &&
+                (p.selectedSubjectIds === undefined || (Array.isArray(p.selectedSubjectIds) && p.selectedSubjectIds.every((id) => typeof id === "string"))) &&
+                (p.selectedClassBySubjectId === undefined || isValidStringMap(p.selectedClassBySubjectId))
         );
         const validActivePlan = value.activePlanId === null || value.activePlanId === undefined || typeof value.activePlanId === "string";
         const validActiveSource = value.activeDatasourceId === null || value.activeDatasourceId === undefined || typeof value.activeDatasourceId === "string";
@@ -222,35 +244,44 @@ export async function encodeSharePayload(payload: SharePayload): Promise<string>
     return encodeRawData(payload);
 }
 
-function expandCompactPlan(tuple: CompactPlanTuple): SharedPlanPayload {
+function expandCompactPlan(tuple: CompactPlanTuple): SharedPlanPayload | null {
     const [, name, sourceName, courses] = tuple;
+    if (typeof name !== "string" || typeof sourceName !== "string" || !Array.isArray(courses) || courses.length > 200) {
+        return null;
+    }
     const subjects: Subject[] = [];
     const selectedClassBySubjectId: Record<string, string> = {};
 
-    courses.forEach(([code, subName, sks, className, lecturers, meetings], idx) => {
+    for (let idx = 0; idx < courses.length; idx++) {
+        const entry = courses[idx];
+        if (!Array.isArray(entry)) return null;
+        const [code, subName, sks, className, lecturers, meetings] = entry;
+        if (typeof subName !== "string" || typeof className !== "string" || !Array.isArray(meetings)) return null;
         const subjectId = `sh-s-${idx}`;
         const classId = `sh-c-${idx}`;
         subjects.push({
             subjectId,
-            code,
+            code: typeof code === "string" ? code : "",
             name: subName,
-            sks,
+            sks: typeof sks === "number" && Number.isFinite(sks) ? sks : 0,
             classes: [
                 {
                     classId,
                     className,
-                    lecturers: lecturers ?? [],
-                    meetings: (meetings ?? []).map(([d, start, end, room]) => ({
-                        day: typeof d === "number" ? (DAY_LIST[d] ?? "Senin") : d,
-                        start,
-                        end,
-                        room
-                    }))
+                    lecturers: Array.isArray(lecturers) ? lecturers.filter((l): l is string => typeof l === "string") : [],
+                    meetings: meetings
+                        .filter((m): m is CompactMeetingTuple => Array.isArray(m) && typeof m[1] === "string" && typeof m[2] === "string")
+                        .map(([d, start, end, room]) => ({
+                            day: typeof d === "number" ? (DAY_LIST[d] ?? "Senin") : String(d),
+                            start,
+                            end,
+                            room: typeof room === "string" ? room : ""
+                        }))
                 }
             ]
         });
         selectedClassBySubjectId[subjectId] = classId;
-    });
+    }
 
     return {
         v: 1,
@@ -293,11 +324,12 @@ function expandV3Plan(text: string): SharedPlanPayload | null {
                 return { day, start, end, room };
             });
 
+        const parsedSks = Number(sksStr);
         subjects.push({
             subjectId,
             code,
             name: subName,
-            sks: Number(sksStr) || 0,
+            sks: Number.isFinite(parsedSks) ? parsedSks : 0,
             classes: [
                 {
                     classId,

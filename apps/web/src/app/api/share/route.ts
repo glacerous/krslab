@@ -14,8 +14,25 @@ function getRateLimitKey(req: Request): string {
     return `krs:rl:share:${ipHash}`;
 }
 
+function isAllowedOrigin(req: Request): boolean {
+    const origin = req.headers.get("origin");
+    if (!origin) return true; // Same-origin/server requests may omit Origin
+    try {
+        const originHost = new URL(origin).host.toLowerCase();
+        const reqHost = (req.headers.get("x-forwarded-host") || req.headers.get("host") || "").split(",")[0]?.trim().toLowerCase();
+        if (reqHost && originHost === reqHost) return true;
+        return originHost === "krslab.web.id" || originHost === "www.krslab.web.id" || originHost === "krslab.vercel.app";
+    } catch {
+        return false;
+    }
+}
+
 export async function POST(req: Request) {
     try {
+        if (!isAllowedOrigin(req)) {
+            return NextResponse.json({ error: "Forbidden origin" }, { status: 403 });
+        }
+
         const contentLength = Number(req.headers.get("content-length"));
         if (Number.isFinite(contentLength) && contentLength > MAX_PAYLOAD_BYTES) {
             return NextResponse.json({ error: "Payload too large" }, { status: 413 });

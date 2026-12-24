@@ -435,7 +435,7 @@ export function DataModal({ isOpen, onClose, editSourceId }: DataModalProps) {
                                                 const sample = rawText.trim().split("\n").slice(0, 25).join("\n");
                                                 const title = encodeURIComponent(`[Parser] Format jadwal kampus belum terbaca`);
                                                 const body = encodeURIComponent(
-                                                    `Nama kampus / portal (mis. SiakadCloud, SIAM, SIMASTER):\n\nContoh potongan tabel (25 baris pertama):\n\`\`\`\n${sample}\n\`\`\``
+                                                    `Nama kampus / portal (mis. SiakadCloud, SIAM, SIMASTER):\n\n(Hapus nama, NIM, atau data pribadi sebelum mengirim issue publik ini.)\n\nContoh potongan tabel (25 baris pertama):\n\`\`\`\n${sample}\n\`\`\``
                                                 );
                                                 window.open(
                                                     `https://github.com/glacerous/krslab/issues/new?title=${title}&body=${body}`,

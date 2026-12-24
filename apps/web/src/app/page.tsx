@@ -51,7 +51,7 @@ import { BrandLogo } from "@/components/BrandLogo";
 import { getTranslation } from "@/lib/i18n";
 import { switchThemeWithTransition, switchLanguageWithTransition } from "@/lib/theme-transition";
 import { buildKrsChecklistText, buildScheduleIcs, getScheduledItems } from "@/lib/export-schedule";
-import { createShortPlanShareUrl, createShortWorkspaceShareUrl, createShortCatalogShareUrl, copyTextToClipboard } from "@/lib/share";
+import { createShortPlanShareUrl, createShortWorkspaceShareUrl, createShortCatalogShareUrl, copyTextToClipboard, isValidSharePayload } from "@/lib/share";
 import { useOnboarding } from "@/lib/onboarding/useOnboarding";
 import { IntroCard } from "@/components/onboarding/IntroCard";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -1272,14 +1272,26 @@ function WorkspaceContent() {
         e.target.value = "";
         if (!file) return;
         try {
+            if (file.size > 2 * 1024 * 1024) {
+                toast.error(language === "id" ? "File backup terlalu besar (maks 2 MB)" : "Backup file is too large (max 2 MB)");
+                return;
+            }
             const text = await file.text();
             const parsed = JSON.parse(text);
-            if (!parsed || !Array.isArray(parsed.datasources) || !Array.isArray(parsed.plans)) {
+            const candidatePayload = {
+                v: 1,
+                t: "workspace",
+                datasources: parsed?.datasources,
+                plans: parsed?.plans,
+                activePlanId: null,
+                activeDatasourceId: null
+            };
+            if (!isValidSharePayload(candidatePayload) || candidatePayload.t !== "workspace") {
                 throw new Error("Invalid backup format");
             }
             const res = importWorkspaceBackup({
-                datasources: parsed.datasources,
-                plans: parsed.plans
+                datasources: candidatePayload.datasources,
+                plans: candidatePayload.plans
             });
             setIsPrefsOpen(false);
             toast.success(
