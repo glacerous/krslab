@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
+import { persist, createJSONStorage } from "zustand/middleware";
 import { checkClassConflict, Rule, Section, Course, generateRandomValidSchedules, validateRules, GeneratorResult, parseBimaMasterWithDebug } from "@krs/engine";
 import { SAMPLE_BIMA_TEXT } from "./sample-data";
 
@@ -278,16 +278,36 @@ export const useAppStore = create<AppStore>()(
             },
 
             updateDatasource: (id, updates) => {
-                set((state) => ({
-                    datasources: state.datasources.map((ds) => {
+                set((state) => {
+                    const nextDatasources = state.datasources.map((ds) => {
                         if (ds.id !== id) return ds;
                         return {
                             ...ds,
                             name: updates.name !== undefined && updates.name.trim() ? updates.name.trim() : ds.name,
                             subjects: updates.subjects !== undefined ? updates.subjects : ds.subjects,
                         };
-                    }),
-                }));
+                    });
+                    if (!updates.subjects) {
+                        return { datasources: nextDatasources };
+                    }
+                    const validClassBySubject = new Map<string, Set<string>>();
+                    for (const s of updates.subjects) {
+                        validClassBySubject.set(s.subjectId, new Set(s.classes.map((c) => c.classId)));
+                    }
+                    const nextPlans = state.plans.map((p) => {
+                        if (p.datasourceId !== id) return p;
+                        const selectedSubjectIds = p.selectedSubjectIds.filter((sId) => validClassBySubject.has(sId));
+                        const frozenSubjectIds = (p.frozenSubjectIds ?? []).filter((sId) => validClassBySubject.has(sId));
+                        const selectedClassBySubjectId: Record<string, string> = {};
+                        for (const [sId, cId] of Object.entries(p.selectedClassBySubjectId ?? {})) {
+                            if (validClassBySubject.get(sId)?.has(cId)) {
+                                selectedClassBySubjectId[sId] = cId;
+                            }
+                        }
+                        return { ...p, selectedSubjectIds, frozenSubjectIds, selectedClassBySubjectId };
+                    });
+                    return { datasources: nextDatasources, plans: nextPlans };
+                });
             },
 
             duplicateDatasource: (id) => {
@@ -314,7 +334,7 @@ export const useAppStore = create<AppStore>()(
                     datasourceId: newId,
                     selectedSubjectIds: sourcePlan ? [...sourcePlan.selectedSubjectIds] : newDs.subjects.slice(0, 5).map((s) => s.subjectId),
                     selectedClassBySubjectId: sourcePlan ? { ...sourcePlan.selectedClassBySubjectId } : {},
-                    rules: sourcePlan ? JSON.parse(JSON.stringify(sourcePlan.rules)) : [],
+                    rules: sourcePlan ? JSON.parse(JSON.stringify(sourcePlan.rules ?? [])) : [],
                     savedVariants: [],
                     frozenSubjectIds: sourcePlan ? [...(sourcePlan.frozenSubjectIds || [])] : [],
                     previewOverrides: {},
@@ -333,7 +353,7 @@ export const useAppStore = create<AppStore>()(
             deduplicateDatasources: () => {
                 set((state) => {
                     const sampleSources = (state.datasources || []).filter(
-                        (d) => d?.id?.startsWith("sample") || d?.name?.toLowerCase().includes("sample")
+                        (d) => d?.id?.startsWith("sample")
                     );
 
                     let cleanedDatasources = state.datasources;
@@ -351,12 +371,15 @@ export const useAppStore = create<AppStore>()(
                         (p) => !duplicateIds.has(p.datasourceId) && validDsIds.has(p.datasourceId)
                     );
 
-                    // Deduplicate identical duplicate plans with the same name and subject set within the same datasource
+                    // Deduplicate only truly identical plans (same source, name, subjects, class picks, locks, and rules)
                     const seenKeys = new Set<string>();
                     const deduplicatedPlans: Plan[] = [];
                     for (const p of nonOrphanedPlans) {
                         const subKey = (p.selectedSubjectIds || []).slice().sort().join(",");
-                        const key = `${p.datasourceId}:${p.name}:${subKey}`;
+                        const clsKey = JSON.stringify(Object.entries(p.selectedClassBySubjectId || {}).sort());
+                        const lockKey = (p.frozenSubjectIds || []).slice().sort().join(",");
+                        const ruleKey = JSON.stringify(p.rules || []);
+                        const key = `${p.datasourceId}:${p.name}:${subKey}:${clsKey}:${lockKey}:${ruleKey}`;
                         if (!seenKeys.has(key)) {
                             seenKeys.add(key);
                             deduplicatedPlans.push(p);
@@ -364,7 +387,7 @@ export const useAppStore = create<AppStore>()(
                     }
 
                     let nextActiveDsId = state.activeDatasourceId;
-                    if (nextActiveDsId && duplicateIds.has(nextActiveDsId)) {
+                    if (!nextActiveDsId || duplicateIds.has(nextActiveDsId) || !validDsIds.has(nextActiveDsId)) {
                         nextActiveDsId = sampleSources[0]?.id ?? cleanedDatasources[0]?.id ?? null;
                     }
 
@@ -436,11 +459,9 @@ export const useAppStore = create<AppStore>()(
             importDatasourceAndCreatePlan: (name, subjects) => {
                 const defaultName = name.trim() || `KRS Schedule - ${new Date().toLocaleDateString("id-ID", { day: "numeric", month: "short" })}`;
 
-                // Deduplicate sample data if already loaded
-                if (defaultName.toLowerCase().includes("sample")) {
-                    const existingSample = get().datasources.find(d =>
-                        d.id.startsWith("sample") || d.name.toLowerCase().includes("sample")
-                    );
+                // Deduplicate built-in sample data only (never hijack user imports whose name contains "sample")
+                if (defaultName.toLowerCase() === "sample informatika" || defaultName.toLowerCase() === "sampel informatika") {
+                    const existingSample = get().datasources.find(d => d?.id?.startsWith("sample"));
                     if (existingSample) {
                         const existingPlan = get().plans.find(p => p.datasourceId === existingSample.id);
                         if (existingPlan) {
@@ -609,6 +630,9 @@ export const useAppStore = create<AppStore>()(
                             frozenSubjectIds: (p.frozenSubjectIds ?? [])
                                 .map((sId) => subIdMap.get(sId))
                                 .filter((id): id is string => Boolean(id)),
+                            savedVariants: [],
+                            generatedVariants: undefined,
+                            activeSavedVariantId: undefined,
                             previewOverrides: {},
                         };
                     });
@@ -789,7 +813,15 @@ export const useAppStore = create<AppStore>()(
                 }));
             },
 
-            setActivePlanId: (activePlanId) => set({ activePlanId }),
+            setActivePlanId: (activePlanId) => {
+                if (activePlanId === null) {
+                    set({ activePlanId: null });
+                    return;
+                }
+                const found = get().plans.find((p) => p.id === activePlanId);
+                if (!found) return;
+                set({ activePlanId: found.id, activeDatasourceId: found.datasourceId });
+            },
             setActiveDatasourceId: (activeDatasourceId) => set({ activeDatasourceId }),
 
             setRulesForPlan: (planId, rules) => {
@@ -867,8 +899,9 @@ export const useAppStore = create<AppStore>()(
                         return { success: true };
                     }
 
+                    const mutableIdSet = new Set(mutableIds);
                     const mutableCourses = datasource.subjects.filter((s) =>
-                        mutableIds.includes(s.subjectId)
+                        mutableIdSet.has(s.subjectId)
                     ) as unknown as Course[];
 
                     const freshSeed = Date.now() + Math.floor(Math.random() * 100000);
@@ -956,12 +989,15 @@ export const useAppStore = create<AppStore>()(
                     const targetSubjectIds = plan.selectedSubjectIds;
                     if (targetSubjectIds.length === 0) return { success: false };
 
-                    // 1. Gather rules
+                    // 1. Gather and validate rules
                     const rules = (plan.rules ?? []).filter(r => {
                         if (!r.enabled) return false;
                         if (r.type === "noDay" && (!Array.isArray(r.days) || r.days.length === 0)) return false;
                         return true;
                     });
+                    if (!validateRules(rules).ok) {
+                        return { success: false };
+                    }
 
                     // 2. Initial picks from frozen courses
                     const initialPicks: Record<string, Section> = {};
@@ -1009,8 +1045,9 @@ export const useAppStore = create<AppStore>()(
                         return { success: true, candidate: directMapping };
                     }
 
+                    const mutableIdSet = new Set(mutableIds);
                     const mutableCourses = datasource.subjects.filter((s) =>
-                        mutableIds.includes(s.subjectId)
+                        mutableIdSet.has(s.subjectId)
                     ) as unknown as Course[];
 
                     const freshSeed = Date.now() + Math.floor(Math.random() * 100000);
@@ -1218,8 +1255,9 @@ export const useAppStore = create<AppStore>()(
                         return { count: 1 };
                     }
 
+                    const mutableIdSet = new Set(mutableIds);
                     const mutableCourses = datasource.subjects.filter((s) =>
-                        mutableIds.includes(s.subjectId)
+                        mutableIdSet.has(s.subjectId)
                     ) as unknown as Course[];
 
                     const generationSeed = opts.seed ?? Date.now();
@@ -1484,9 +1522,35 @@ export const useAppStore = create<AppStore>()(
         {
             name: "krs-plan-next-gen",
             version: 1,
+            storage: createJSONStorage(() => ({
+                getItem: (name) => {
+                    try {
+                        return window.localStorage.getItem(name);
+                    } catch {
+                        return null;
+                    }
+                },
+                setItem: (name, value) => {
+                    try {
+                        window.localStorage.setItem(name, value);
+                    } catch (err) {
+                        console.warn("Failed to persist KRSlab state (storage quota or privacy mode):", err);
+                    }
+                },
+                removeItem: (name) => {
+                    try {
+                        window.localStorage.removeItem(name);
+                    } catch {
+                        // Ignore removal errors
+                    }
+                },
+            })),
             partialize: (state) => {
                 const { _hasHydrated, isGenerating, isDataModalOpen, isCustomCourseModalOpen, ...rest } = state;
-                return rest;
+                return {
+                    ...rest,
+                    plans: rest.plans.map(({ generatedVariants, ...planRest }) => planRest),
+                };
             },
             migrate: (persistedState: unknown, version: number) => {
                 if (!persistedState || typeof persistedState !== "object") {
@@ -1495,22 +1559,26 @@ export const useAppStore = create<AppStore>()(
                 const old = persistedState as Partial<AppStore>;
 
                 const migratedDatasources = Array.isArray(old.datasources)
-                    ? old.datasources.map((ds) => ({
-                          ...ds,
-                          subjects: Array.isArray(ds?.subjects) ? ds.subjects : [],
-                      }))
+                    ? old.datasources
+                          .filter((ds): ds is Datasource => Boolean(ds && typeof ds === "object" && typeof ds.id === "string"))
+                          .map((ds) => ({
+                              ...ds,
+                              subjects: Array.isArray(ds.subjects) ? ds.subjects : [],
+                          }))
                     : [];
 
                 const migratedPlans = Array.isArray(old.plans)
-                    ? old.plans.map((p) => ({
-                          ...p,
-                          selectedSubjectIds: Array.isArray(p?.selectedSubjectIds) ? p.selectedSubjectIds : [],
-                          selectedClassBySubjectId: p?.selectedClassBySubjectId || {},
-                          rules: Array.isArray(p?.rules) ? p.rules : [],
-                          frozenSubjectIds: Array.isArray(p?.frozenSubjectIds) ? p.frozenSubjectIds : [],
-                          previewOverrides: p?.previewOverrides || {},
-                          savedVariants: Array.isArray(p?.savedVariants) ? p.savedVariants : [],
-                      }))
+                    ? old.plans
+                          .filter((p): p is Plan => Boolean(p && typeof p === "object" && typeof p.id === "string"))
+                          .map((p) => ({
+                              ...p,
+                              selectedSubjectIds: Array.isArray(p.selectedSubjectIds) ? p.selectedSubjectIds : [],
+                              selectedClassBySubjectId: p.selectedClassBySubjectId || {},
+                              rules: Array.isArray(p.rules) ? p.rules : [],
+                              frozenSubjectIds: Array.isArray(p.frozenSubjectIds) ? p.frozenSubjectIds : [],
+                              previewOverrides: p.previewOverrides || {},
+                              savedVariants: Array.isArray(p.savedVariants) ? p.savedVariants : [],
+                          }))
                     : [];
 
                 return {
@@ -1519,21 +1587,15 @@ export const useAppStore = create<AppStore>()(
                     plans: migratedPlans,
                     activePlanId: old.activePlanId ?? null,
                     activeDatasourceId: old.activeDatasourceId ?? null,
-                    language: old.language === "id" ? "id" : "en",
+                    language: old.language === "en" ? "en" : "id",
                     maxSks: typeof old.maxSks === "number" && old.maxSks > 0 ? old.maxSks : 24,
                     hasCompletedWelcome: Boolean(old.hasCompletedWelcome),
                 } as AppStore;
             },
             onRehydrateStorage: () => (state, error) => {
                 if (error) {
-                    console.error("Failed to rehydrate store, falling back to clean state:", error);
-                    try {
-                        if (typeof window !== "undefined") {
-                            localStorage.removeItem("krs-plan-next-gen");
-                        }
-                    } catch (_) {}
-                    const cleanState = useAppStore.getState();
-                    cleanState.setHasHydrated(true);
+                    console.error("Failed to rehydrate store; preserving raw localStorage entry:", error);
+                    useAppStore.getState().setHasHydrated(true);
                     return;
                 }
                 state?.setHasHydrated(true);
