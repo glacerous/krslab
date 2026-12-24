@@ -121,11 +121,29 @@ export function WelcomeScreen({ isOpen, onContinue, onWatchIntro }: WelcomeScree
                 {/* Doodle Eyebrow */}
                 <span
                     style={{ "--d": "20ms" } as React.CSSProperties}
-                    className="animate-welcome-rise font-doodle text-[20px] font-bold text-[#5b82a6] dark:text-[#7dd3fc] mb-1 block leading-none"
+                    className="animate-welcome-rise font-doodle text-[20px] font-bold text-[#5b82a6] dark:text-[#7dd3fc] mb-1 inline-flex items-center gap-1.5 leading-none"
                 >
-                    {language === "id"
-                        ? "krs anti-bentrok"
-                        : "clash-free krs planner"}
+                    <span>
+                        {language === "id"
+                            ? "krs anti-bentrok"
+                            : "clash-free krs planner"}
+                    </span>
+                    <svg
+                        width="13"
+                        height="13"
+                        viewBox="0 0 14 14"
+                        fill="none"
+                        aria-hidden="true"
+                        className="animate-doodle-float shrink-0 text-[#F59E0B] -mt-2"
+                    >
+                        <path
+                            d="M7 1.5C7 6 7 6 12.5 7C7 8 7 8 7 12.5C7 8 7 8 1.5 7C7 6 7 6 7 1.5Z"
+                            stroke="currentColor"
+                            strokeWidth="1.4"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                        />
+                    </svg>
                 </span>
 
                 {/* Headline */}
@@ -306,7 +324,7 @@ export function WelcomeScreen({ isOpen, onContinue, onWatchIntro }: WelcomeScree
                     style={{ "--d": "360ms" } as React.CSSProperties}
                     className="animate-welcome-rise mt-4 flex items-center gap-2 font-doodle text-[17px] text-[#5b82a6] dark:text-[#7dd3fc] -rotate-1 select-none"
                 >
-                    <svg width="20" height="14" viewBox="0 0 20 14" fill="none" className="shrink-0">
+                    <svg width="20" height="14" viewBox="0 0 20 14" fill="none" className="animate-doodle-nudge shrink-0">
                         <path
                             d="M2 11C6 4 12 3 17 5M17 5L13 2M17 5L14 9"
                             stroke="currentColor"
