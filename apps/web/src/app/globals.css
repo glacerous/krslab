@@ -377,6 +377,26 @@
     transform-origin: center;
   }
 
+  /* Subtle hand-drawn boil/tilt for doodle text labels */
+  @keyframes doodle-boil {
+    0%, 100% {
+      transform: rotate(-1.2deg) translateY(0);
+    }
+    33% {
+      transform: rotate(1deg) translateY(-0.6px);
+    }
+    66% {
+      transform: rotate(-0.4deg) translateY(0.5px);
+    }
+  }
+
+  .animate-doodle-boil {
+    display: inline-block;
+    animation: doodle-boil 3.2s steps(3, end) infinite;
+    animation-delay: var(--d-idle, 0ms);
+    transform-origin: center;
+  }
+
   /* Accessible Reduced Motion Support */
   @media (prefers-reduced-motion: reduce) {
     *,
@@ -394,7 +414,8 @@
     .animate-node-settle,
     .animate-welcome-rise,
     .animate-doodle-nudge,
-    .animate-doodle-float {
+    .animate-doodle-float,
+    .animate-doodle-boil {
       animation: none !important;
       opacity: 1 !important;
       transform: none !important;

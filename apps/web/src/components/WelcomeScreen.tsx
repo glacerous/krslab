@@ -208,7 +208,10 @@ export function WelcomeScreen({ isOpen, onContinue, onWatchIntro }: WelcomeScree
                                     <span>
                                         {language === "id" ? "Lanjut di Browser" : "Continue in Browser"}
                                     </span>
-                                    <span className="font-doodle text-[16.5px] font-bold text-emerald-700 dark:text-emerald-400 ml-2">
+                                    <span
+                                        style={{ "--d-idle": "0ms" } as React.CSSProperties}
+                                        className="animate-doodle-boil font-doodle text-[16.5px] font-bold text-emerald-700 dark:text-emerald-400 ml-2"
+                                    >
                                         100% local
                                     </span>
                                 </div>
@@ -241,7 +244,10 @@ export function WelcomeScreen({ isOpen, onContinue, onWatchIntro }: WelcomeScree
                                 </p>
                             </div>
                         </div>
-                        <span className="font-doodle text-[16.5px] font-bold text-[#5b82a6] dark:text-[#7dd3fc] shrink-0 ml-4">
+                        <span
+                            style={{ "--d-idle": "900ms" } as React.CSSProperties}
+                            className="animate-doodle-boil font-doodle text-[16.5px] font-bold text-[#5b82a6] dark:text-[#7dd3fc] shrink-0 ml-4"
+                        >
                             {language === "id" ? "bentar lagi" : "coming soon"}
                         </span>
                     </div>
@@ -298,7 +304,10 @@ export function WelcomeScreen({ isOpen, onContinue, onWatchIntro }: WelcomeScree
                             </div>
 
                             <div className="min-w-0 flex-1 space-y-1 pr-1">
-                                <span className="font-doodle text-[15px] font-bold text-[#5b82a6] dark:text-[#7dd3fc] block leading-none">
+                                <span
+                                    style={{ "--d-idle": "1500ms" } as React.CSSProperties}
+                                    className="animate-doodle-boil font-doodle text-[15px] font-bold text-[#5b82a6] dark:text-[#7dd3fc] leading-none"
+                                >
                                     {language === "id" ? "video panduan · 1 menit" : "quick video · 1 min"}
                                 </span>
                                 <div className="text-[14px] font-semibold text-[#141413] dark:text-[#f4f4f6] flex items-center justify-between gap-2">
@@ -335,7 +344,10 @@ export function WelcomeScreen({ isOpen, onContinue, onWatchIntro }: WelcomeScree
                             style={{ animationDelay: "460ms" }}
                         />
                     </svg>
-                    <span>
+                    <span
+                        style={{ "--d-idle": "450ms" } as React.CSSProperties}
+                        className="animate-doodle-boil"
+                    >
                         {language === "id"
                             ? "tanpa perlu akun, langsung masuk!"
                             : "no account needed, jump right in!"}
