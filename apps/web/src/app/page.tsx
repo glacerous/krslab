@@ -974,6 +974,8 @@ function WorkspaceContent() {
     }, []);
 
 
+    const MAX_PREVIEW_HISTORY = 50;
+
     // Handler: Auto-Schedule Solver (Generates a single candidate preview without overwriting plan)
     const handleGenerateOrShuffle = useCallback(() => {
         if (!activePlan || isGenerating) return;
@@ -997,12 +999,11 @@ function WorkspaceContent() {
 
         if (result.success && result.candidate) {
             const candidate = result.candidate;
+            const next = [...previewHistory.slice(0, previewHistoryIdx + 1), candidate];
+            const capped = next.length > MAX_PREVIEW_HISTORY ? next.slice(next.length - MAX_PREVIEW_HISTORY) : next;
             setPreviewMapping(candidate);
-            setPreviewHistory((prev) => {
-                const next = [...prev.slice(0, previewHistoryIdx + 1), candidate];
-                setPreviewHistoryIdx(next.length - 1);
-                return next;
-            });
+            setPreviewHistory(capped);
+            setPreviewHistoryIdx(capped.length - 1);
             toast.dismiss("solver-toast");
         } else {
             setSolverDiagnostics({
@@ -1017,7 +1018,7 @@ function WorkspaceContent() {
                     : "Try adjusting or relaxing your active rules."
             });
         }
-    }, [activePlan, isGenerating, generateCandidateSchedule, previewMapping, previewHistoryIdx]);
+    }, [activePlan, isGenerating, generateCandidateSchedule, previewMapping, previewHistory, previewHistoryIdx]);
 
     const handleStepPreviewHistory = useCallback((delta: -1 | 1) => {
         const nextIdx = previewHistoryIdx + delta;
@@ -1146,6 +1147,7 @@ function WorkspaceContent() {
                     handleAcceptPreview();
                 } else if (e.code === "Space") {
                     e.preventDefault();
+                    if (e.repeat) return;
                     handleGenerateOrShuffle();
                 } else if (e.key === "ArrowLeft") {
                     e.preventDefault();
@@ -1160,6 +1162,7 @@ function WorkspaceContent() {
             } else {
                 if (e.code === "Space") {
                     e.preventDefault();
+                    if (e.repeat) return;
                     handleGenerateOrShuffle();
                 }
             }
