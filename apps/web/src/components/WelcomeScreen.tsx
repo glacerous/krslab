@@ -119,21 +119,30 @@ export function WelcomeScreen({ isOpen, onContinue, onWatchIntro }: WelcomeScree
             {/* 2. Center Welcome Block (max-w-[440px]) */}
             <main className="max-w-[440px] w-full mx-auto my-auto py-6">
                 {/* Doodle Eyebrow */}
-                <span className="font-doodle text-[20px] font-bold text-[#5b82a6] dark:text-[#7dd3fc] mb-1 block leading-none">
+                <span
+                    style={{ "--d": "20ms" } as React.CSSProperties}
+                    className="animate-welcome-rise font-doodle text-[20px] font-bold text-[#5b82a6] dark:text-[#7dd3fc] mb-1 block leading-none"
+                >
                     {language === "id"
                         ? "krs anti-bentrok"
                         : "clash-free krs planner"}
                 </span>
 
                 {/* Headline */}
-                <h1 className="text-[24px] font-semibold tracking-tight leading-snug text-[#141413] dark:text-[#f4f4f6]">
+                <h1
+                    style={{ "--d": "80ms" } as React.CSSProperties}
+                    className="animate-welcome-rise text-[24px] font-semibold tracking-tight leading-snug text-[#141413] dark:text-[#f4f4f6]"
+                >
                     {language === "id"
                         ? "Atur jadwal kuliah sebelum war KRS."
                         : "Sort your classes before KRS opens."}
                 </h1>
 
                 {/* Subtext */}
-                <p className="text-[14px] text-[#6e6e77] dark:text-[#a1a1aa] leading-relaxed mt-2 mb-5">
+                <p
+                    style={{ "--d": "140ms" } as React.CSSProperties}
+                    className="animate-welcome-rise text-[14px] text-[#6e6e77] dark:text-[#a1a1aa] leading-relaxed mt-2 mb-5"
+                >
                     {language === "id" ? (
                         <>
                             Tempel tabel dari portal kampus, geser kelas langsung di grid, cari yang{" "}
@@ -154,7 +163,10 @@ export function WelcomeScreen({ isOpen, onContinue, onWatchIntro }: WelcomeScree
                 </p>
 
                 {/* 3. Two Unboxed Typographic Entry Rows (Separated by Hairlines, Zero Card Boxes) */}
-                <div className="divide-y divide-[#e6e6e3] dark:divide-[#27272c] border-y border-[#e6e6e3] dark:border-[#27272c]">
+                <div
+                    style={{ "--d": "210ms" } as React.CSSProperties}
+                    className="animate-welcome-rise divide-y divide-[#e6e6e3] dark:divide-[#27272c] border-y border-[#e6e6e3] dark:border-[#27272c]"
+                >
                     {/* Row 1: Local browser workspace */}
                     <div
                         id="welcome-continue-btn"
@@ -167,10 +179,10 @@ export function WelcomeScreen({ isOpen, onContinue, onWatchIntro }: WelcomeScree
                                 handleContinueInBrowser();
                             }
                         }}
-                        className="group py-4 flex items-baseline justify-between cursor-pointer transition-colors"
+                        className="group -mx-3 px-3 py-4 flex items-baseline justify-between cursor-pointer rounded-lg transition-all duration-150 hover:bg-[#141413]/[0.03] dark:hover:bg-white/[0.04] active:scale-[0.992]"
                     >
                         <div className="flex items-baseline gap-3.5">
-                            <span className="font-doodle text-[19px] font-bold text-[#5b82a6] dark:text-[#7dd3fc] w-5 shrink-0">
+                            <span className="font-doodle text-[19px] font-bold text-[#5b82a6] dark:text-[#7dd3fc] w-5 shrink-0 transition-transform duration-150 group-hover:scale-110">
                                 01
                             </span>
                             <div>
@@ -219,7 +231,11 @@ export function WelcomeScreen({ isOpen, onContinue, onWatchIntro }: WelcomeScree
 
                 {/* 4. Lazy 1-minute intro preview & link */}
                 {onWatchIntro && (
-                    <div ref={previewRef} className="mt-5">
+                    <div
+                        ref={previewRef}
+                        style={{ "--d": "290ms" } as React.CSSProperties}
+                        className="animate-welcome-rise mt-5"
+                    >
                         <button
                             type="button"
                             onClick={onWatchIntro}
@@ -286,7 +302,10 @@ export function WelcomeScreen({ isOpen, onContinue, onWatchIntro }: WelcomeScree
                 )}
 
                 {/* 5. Subtle Doodle Note Below with Curved SVG Arrow */}
-                <div className="mt-4 flex items-center gap-2 font-doodle text-[17px] text-[#5b82a6] dark:text-[#7dd3fc] -rotate-1 select-none">
+                <div
+                    style={{ "--d": "360ms" } as React.CSSProperties}
+                    className="animate-welcome-rise mt-4 flex items-center gap-2 font-doodle text-[17px] text-[#5b82a6] dark:text-[#7dd3fc] -rotate-1 select-none"
+                >
                     <svg width="20" height="14" viewBox="0 0 20 14" fill="none" className="shrink-0">
                         <path
                             d="M2 11C6 4 12 3 17 5M17 5L13 2M17 5L14 9"
@@ -294,6 +313,8 @@ export function WelcomeScreen({ isOpen, onContinue, onWatchIntro }: WelcomeScree
                             strokeWidth="1.6"
                             strokeLinecap="round"
                             strokeLinejoin="round"
+                            className="animate-pen-stroke"
+                            style={{ animationDelay: "460ms" }}
                         />
                     </svg>
                     <span>
