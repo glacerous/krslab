@@ -136,9 +136,9 @@ export function WelcomeScreen({ isOpen, onContinue, onWatchIntro }: WelcomeScree
                 <p className="text-[14px] text-[#6e6e77] dark:text-[#a1a1aa] leading-relaxed mt-2 mb-5">
                     {language === "id" ? (
                         <>
-                            Tempel tabel dari portal kampus, geser kelas langsung di grid, dan cari kombinasi yang{" "}
+                            Tempel tabel dari portal kampus, geser kelas langsung di grid, cari yang{" "}
                             <span className="text-[#141413] dark:text-white font-medium nexvyn-dash">
-                                tidak bentrok
+                                gak bentrok
                             </span>
                             .
                         </>
@@ -184,7 +184,7 @@ export function WelcomeScreen({ isOpen, onContinue, onWatchIntro }: WelcomeScree
                                 </div>
                                 <p className="text-[13px] text-[#6e6e77] dark:text-[#a1a1aa] mt-0.5">
                                     {language === "id"
-                                        ? "Tersimpan di perangkatmu · langsung mulai panduan"
+                                        ? "Disimpan di perangkat kamu · langsung mulai tur"
                                         : "Stays on your device · starts with interactive tour"}
                                 </p>
                             </div>
@@ -202,17 +202,17 @@ export function WelcomeScreen({ isOpen, onContinue, onWatchIntro }: WelcomeScree
                             </span>
                             <div>
                                 <div className="text-[15px] font-medium text-[#6e6e77] dark:text-[#a1a1aa]">
-                                    {language === "id" ? "Masuk ke Cloud Sync" : "Sign in to Cloud Sync"}
+                                    {language === "id" ? "Cloud Sync" : "Sign in to Cloud Sync"}
                                 </div>
                                 <p className="text-[13px] text-[#a1a1aa] dark:text-[#71717a] mt-0.5">
                                     {language === "id"
-                                        ? "Simpan dan sinkronkan rencana jadwal lintas perangkat"
+                                        ? "Simpan & sinkronin jadwal di beberapa perangkat"
                                         : "Save and sync your schedule plans across devices"}
                                 </p>
                             </div>
                         </div>
                         <span className="font-doodle text-[16.5px] font-bold text-[#5b82a6] dark:text-[#7dd3fc] shrink-0 ml-4">
-                            {language === "id" ? "segera hadir" : "coming soon"}
+                            {language === "id" ? "bentar lagi" : "coming soon"}
                         </span>
                     </div>
                 </div>

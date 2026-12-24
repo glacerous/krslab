@@ -363,8 +363,8 @@ export const translations: Record<Language, Translations> = {
         classUnlocked: "Kelas dibuka",
         removedCourse: "Dihapus",
         addedCourse: "Ditambahkan",
-        dragIntroPre: "Geser kelas di grid atau klik untuk cari alternatif yang ",
-        dragIntroHighlight: "tidak bentrok",
+        dragIntroPre: "Geser kelas di grid atau klik buat cari alternatif yang ",
+        dragIntroHighlight: "gak bentrok",
         dragIntroPost: ".",
 
         // Plan switcher
@@ -388,7 +388,7 @@ export const translations: Record<Language, Translations> = {
         
         // Welcome screen
         welcomeHeadline: "Atur jadwal kuliah sebelum war KRS.",
-        welcomeSub: "Tempel tabel dari portal kampus, geser kelas langsung di grid, dan cari kombinasi yang tidak bentrok.",
+        welcomeSub: "Tempel tabel dari portal kampus, geser kelas langsung di grid, cari yang gak bentrok.",
         localNote: "100% lokal di browser Anda",
         rowLanguage: "bahasa",
         rowAppearance: "tampilan",
@@ -406,8 +406,8 @@ export const translations: Record<Language, Translations> = {
         backBtn: "← Kembali",
         greetingDoodle: "👋 halo, selamat datang!",
         step1Headline: "Atur sebentar sebelum mulai.",
-        step1IntroPre: "Tempel tabel dari portal kampus, geser kelas di grid, dan cari kombinasi yang ",
-        step1IntroHighlight: "bebas bentrok",
+        step1IntroPre: "Tempel tabel dari portal kampus, geser kelas di grid, cari yang ",
+        step1IntroHighlight: "gak bentrok",
         step1IntroPost: ".",
         languageLabelDoodle: "language / bahasa",
         appearanceLabelDoodle: "canvas theme / tampilan kanvas",
@@ -415,7 +415,7 @@ export const translations: Record<Language, Translations> = {
         switchesLiveLine2: "saat diklik",
         step2Doodle: "sks & beban kuliah",
         step2Headline: "Berapa target SKS semester ini?",
-        step2Desc: "Dipakai buat memantau total SKS saat kamu pilih mata kuliah.",
+        step2Desc: "Dipakai buat mantau total SKS pas kamu pilih matkul.",
         step2Cap20: "beban seimbang, 6-7 matkul",
         step2Cap24: "batas maksimum standar semester",
         step2CapUnlimited: "eksplorasi bebas tanpa batas",
