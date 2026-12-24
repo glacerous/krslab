@@ -20,10 +20,15 @@ export function buildRuleContext(variant: ScheduleVariant): RuleContext {
         section.meetings.forEach((meeting) => {
             const day = meeting.day as Day;
             if (byDay[day]) {
-                byDay[day].blocks.push({
-                    startMin: timeToMin(meeting.start),
-                    endMin: timeToMin(meeting.end),
-                });
+                const startMin = timeToMin(meeting.start);
+                let endMin = timeToMin(meeting.end);
+                // Treat 00:00 end (or overnight end <= start) as end-of-day / next-day minutes
+                if (Number.isFinite(startMin) && Number.isFinite(endMin)) {
+                    if (endMin < startMin || (endMin === 0 && startMin > 0)) {
+                        endMin += 1440;
+                    }
+                    byDay[day].blocks.push({ startMin, endMin });
+                }
             }
         });
     });

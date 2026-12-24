@@ -13,7 +13,8 @@ export function evaluateRule(rule: Rule, ctx: RuleContext): { pass: boolean; mes
     switch (rule.type) {
         case "noDay": {
             for (const day of rule.days) {
-                if (ctx.byDay[day].blocks.length > 0) {
+                const entry = ctx.byDay[day];
+                if (entry && entry.blocks.length > 0) {
                     return { pass: false, message: `Has activity on banned day: ${day}` };
                 }
             }
@@ -22,7 +23,9 @@ export function evaluateRule(rule: Rule, ctx: RuleContext): { pass: boolean; mes
 
         case "timeWindow": {
             const checkRange = (day: Day) => {
-                for (const block of ctx.byDay[day].blocks) {
+                const entry = ctx.byDay[day];
+                if (!entry) return { pass: true };
+                for (const block of entry.blocks) {
                     if (rule.earliestStartMin !== undefined && block.startMin < rule.earliestStartMin) {
                         return { pass: false, message: `Activity starts before ${rule.earliestStartMin} min on ${day}` };
                     }
@@ -47,11 +50,16 @@ export function evaluateRule(rule: Rule, ctx: RuleContext): { pass: boolean; mes
         case "noGaps": {
             const daysToCheck = rule.days || (Object.keys(ctx.byDay) as Day[]);
             for (const day of daysToCheck) {
-                const blocks = ctx.byDay[day].blocks;
-                for (let i = 0; i < blocks.length - 1; i++) {
-                    if (blocks[i + 1].startMin > blocks[i].endMin) {
+                const entry = ctx.byDay[day];
+                if (!entry) continue;
+                const blocks = entry.blocks;
+                if (blocks.length < 2) continue;
+                let maxEnd = blocks[0].endMin;
+                for (let i = 1; i < blocks.length; i++) {
+                    if (blocks[i].startMin > maxEnd) {
                         return { pass: false, message: `Gap detected on ${day}` };
                     }
+                    if (blocks[i].endMin > maxEnd) maxEnd = blocks[i].endMin;
                 }
             }
             return { pass: true };
@@ -60,11 +68,16 @@ export function evaluateRule(rule: Rule, ctx: RuleContext): { pass: boolean; mes
         case "maxGap": {
             const daysToCheck = rule.days || (Object.keys(ctx.byDay) as Day[]);
             for (const day of daysToCheck) {
-                const blocks = ctx.byDay[day].blocks;
-                for (let i = 0; i < blocks.length - 1; i++) {
-                    if (blocks[i + 1].startMin - blocks[i].endMin > rule.maxGapMin) {
+                const entry = ctx.byDay[day];
+                if (!entry) continue;
+                const blocks = entry.blocks;
+                if (blocks.length < 2) continue;
+                let maxEnd = blocks[0].endMin;
+                for (let i = 1; i < blocks.length; i++) {
+                    if (blocks[i].startMin - maxEnd > rule.maxGapMin) {
                         return { pass: false, message: `Gap exceeds ${rule.maxGapMin} min on ${day}` };
                     }
+                    if (blocks[i].endMin > maxEnd) maxEnd = blocks[i].endMin;
                 }
             }
             return { pass: true };

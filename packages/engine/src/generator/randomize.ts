@@ -40,10 +40,10 @@ export function generateRandomValidSchedules(
 ): GeneratorResult {
     const { target, maxAttempts, seed = Date.now() } = opts;
 
-    // Simple seeded RNG (LCG)
-    let currentSeed = seed;
+    // Simple seeded RNG (LCG, normalized to unsigned 32-bit int)
+    let currentSeed = Number.isFinite(seed) ? (seed >>> 0) : (Date.now() >>> 0);
     function random(): number {
-        currentSeed = (currentSeed * 1664525 + 1013904223) % 4294967296;
+        currentSeed = (Math.imul(currentSeed, 1664525) + 1013904223) >>> 0;
         return currentSeed / 4294967296;
     }
 
@@ -56,15 +56,21 @@ export function generateRandomValidSchedules(
         return arr;
     }
 
-    // Sort courses by fewest sections first (hardest to satisfy)
-    // Add random tie-break to avoid deterministic dead ends for subjects with same class count
-    const frozenIds = new Set(Object.keys(engine.initialPicks ?? {}));
-    const sortedCourses = courses
-        .filter(c => !frozenIds.has(c.subjectId))
-        .sort((a, b) => {
-            if (a.classes.length === b.classes.length) return random() - 0.5;
-            return a.classes.length - b.classes.length;
-        });
+    // Deduplicate courses by subjectId and exclude frozen courses
+    const frozenPicks = engine.initialPicks ?? {};
+    const frozenIds = new Set(Object.keys(frozenPicks));
+    const uniqueCoursesMap = new Map<string, Course>();
+    for (const c of courses) {
+        if (!frozenIds.has(c.subjectId) && !uniqueCoursesMap.has(c.subjectId)) {
+            uniqueCoursesMap.set(c.subjectId, c);
+        }
+    }
+
+    // Sort courses by fewest sections first (hardest to satisfy) with stable random tie-breaker
+    const sortedCourses = Array.from(uniqueCoursesMap.values())
+        .map((course) => ({ course, tie: random() }))
+        .sort((a, b) => a.course.classes.length - b.course.classes.length || a.tie - b.tie)
+        .map((entry) => entry.course);
 
     const validVariants: ScheduleVariant[] = [];
     const seenKeys = new Set<string>();
@@ -72,14 +78,35 @@ export function generateRandomValidSchedules(
     const failureCounts = new Map<string, number>();
     const deadEndCounts = new Map<string, number>();
 
-    // Heuristic 2: Feasibility check (each subject vs frozen)
+    // Precompute monotonic rules once outside DFS
+    const prunableRules = rules.filter(r =>
+        r.enabled && ["noDay", "timeWindow", "maxDaysPerWeek", "compactDays"].includes(r.type)
+    );
+
+    // Heuristic 2: Feasibility check (frozen vs frozen, then each mutable subject vs frozen)
     const blockerSubjects: { subjectId: string; hits?: number; reason?: string }[] = [];
-    if (engine.initialPicks) {
-        for (const course of courses) {
+    const frozenEntries = Object.entries(frozenPicks);
+    let frozenConflict = false;
+    for (let i = 0; i < frozenEntries.length; i++) {
+        for (let j = i + 1; j < frozenEntries.length; j++) {
+            if (engine.sectionsConflict(frozenEntries[i][1], frozenEntries[j][1])) {
+                frozenConflict = true;
+                blockerSubjects.push({ subjectId: frozenEntries[i][0], reason: "Conflicts with another locked class" });
+                blockerSubjects.push({ subjectId: frozenEntries[j][0], reason: "Conflicts with another locked class" });
+            }
+        }
+    }
+
+    if (frozenEntries.length > 0 && !frozenConflict) {
+        for (const course of sortedCourses) {
+            if (course.classes.length === 0) {
+                blockerSubjects.push({ subjectId: course.subjectId, reason: "Course has no classes" });
+                continue;
+            }
             let feasibleCount = 0;
             for (const section of course.classes) {
                 let sectionConflict = false;
-                for (const frozenSection of Object.values(engine.initialPicks)) {
+                for (const [, frozenSection] of frozenEntries) {
                     if (engine.sectionsConflict(section, frozenSection)) {
                         sectionConflict = true;
                         break;
@@ -93,6 +120,44 @@ export function generateRandomValidSchedules(
         }
     }
 
+    const startTime = Date.now();
+    let totalRecursions = 0;
+    let restartCount = 0;
+
+    // Early exit on conflicting frozen locks or empty mutable course list
+    if (frozenConflict) {
+        return {
+            variants: [],
+            blockerSubjects: blockerSubjects.slice(0, 3),
+            stats: {
+                totalRecursions: 0,
+                restarts: 0,
+                totalAttempts: 0,
+                maxAttempts,
+                seed,
+                timeMs: Date.now() - startTime,
+                budgetExhausted: false
+            }
+        };
+    }
+
+    if (sortedCourses.length === 0) {
+        const evalRes = evaluateAllRules(rules, { picks: { ...frozenPicks } });
+        return {
+            variants: evalRes.ok ? [{ picks: { ...frozenPicks } }] : [],
+            failureSummary: evalRes.ok ? undefined : evalRes.fails.slice(0, 3).map((ruleId) => ({ ruleId, hits: 1 })),
+            stats: {
+                totalRecursions: 1,
+                restarts: 1,
+                totalAttempts: 1,
+                maxAttempts,
+                seed,
+                timeMs: Date.now() - startTime,
+                budgetExhausted: false
+            }
+        };
+    }
+
     function getVariantKey(picks: Record<string, Section>): string {
         return Object.entries(picks)
             .sort(([idA], [idB]) => idA.localeCompare(idB))
@@ -100,20 +165,24 @@ export function generateRandomValidSchedules(
             .join("|");
     }
 
-    // Perform multiple restarts to improve hit rate and diversification
+    // Perform multiple restarts with both leaf-attempt and recursion-node budgets
     const RESTARTS = 25;
+    const maxNodes = Math.max(500, maxAttempts * 50);
     let currentRestartAttempts = 0;
     const attemptsPerRestart = Math.ceil(maxAttempts / RESTARTS);
 
+    function budgetHit(): boolean {
+        return validVariants.length >= target || totalAttempts >= maxAttempts || totalRecursions >= maxNodes;
+    }
+
     function backtrack(courseIdx: number, currentPicks: Record<string, Section>) {
         totalRecursions++;
-        if (validVariants.length >= target || totalAttempts >= maxAttempts) return;
-        if (currentRestartAttempts >= attemptsPerRestart) return;
+        if (budgetHit() || currentRestartAttempts >= attemptsPerRestart) return;
 
         if (courseIdx === sortedCourses.length) {
             totalAttempts++;
             currentRestartAttempts++;
-            const fullPicks = { ...currentPicks, ...(engine.initialPicks ?? {}) };
+            const fullPicks = { ...currentPicks, ...frozenPicks };
             const variant: ScheduleVariant = { picks: fullPicks };
 
             const evalRes = evaluateAllRules(rules, variant);
@@ -133,23 +202,13 @@ export function generateRandomValidSchedules(
         }
 
         const course = sortedCourses[courseIdx];
-
-        // If engine.initialPicks?.[course.subjectId] exists, force-pick it and recurse (safety fallback)
-        if (engine.initialPicks?.[course.subjectId]) {
-            currentPicks[course.subjectId] = engine.initialPicks[course.subjectId];
-            backtrack(courseIdx + 1, currentPicks);
-            delete currentPicks[course.subjectId];
-            return;
-        }
-
         const shuffledSections = shuffle(course.classes);
 
         let fitSections = 0;
         let attemptedInThisCourse = 0;
 
         for (const section of shuffledSections) {
-            if (validVariants.length >= target || totalAttempts >= maxAttempts) break;
-            if (currentRestartAttempts >= attemptsPerRestart) break;
+            if (budgetHit() || currentRestartAttempts >= attemptsPerRestart) break;
             attemptedInThisCourse++;
 
             // Early conflict prune
@@ -162,8 +221,8 @@ export function generateRandomValidSchedules(
                 }
             }
             // Check against initial/frozen picks
-            if (!hasConflict && engine.initialPicks) {
-                for (const frozenSection of Object.values(engine.initialPicks)) {
+            if (!hasConflict && frozenEntries.length > 0) {
+                for (const [, frozenSection] of frozenEntries) {
                     if (engine.sectionsConflict(section, frozenSection)) {
                         hasConflict = true;
                         break;
@@ -175,18 +234,12 @@ export function generateRandomValidSchedules(
                 fitSections++;
                 currentPicks[course.subjectId] = section;
 
-                // Early rule pruning: Check only monotonic rules that can't be fixed by adding more courses
-                const fullPicks = { ...currentPicks, ...(engine.initialPicks ?? {}) };
-                const prunableRules = rules.filter(r =>
-                    r.enabled && ["noDay", "timeWindow", "maxDaysPerWeek", "compactDays"].includes(r.type)
-                );
-
                 let rulesOk = true;
                 if (prunableRules.length > 0) {
+                    const fullPicks = { ...currentPicks, ...frozenPicks };
                     const evalRes = evaluateAllRules(prunableRules, { picks: fullPicks });
                     if (!evalRes.ok) {
                         rulesOk = false;
-                        // Still track these as failures for the final summary if we find nothing
                         for (const ruleId of evalRes.fails) {
                             failureCounts.set(ruleId, (failureCounts.get(ruleId) || 0) + 1);
                         }
@@ -206,19 +259,15 @@ export function generateRandomValidSchedules(
         }
     }
 
-    const startTime = Date.now();
-    let totalRecursions = 0;
-    let restartCount = 0;
-
     for (let r = 0; r < RESTARTS; r++) {
+        if (budgetHit()) break;
         restartCount++;
-        if (validVariants.length >= target || totalAttempts >= maxAttempts) break;
 
         currentRestartAttempts = 0;
         backtrack(0, {});
 
         // Advance RNG so next restart explores different region
-        currentSeed = (currentSeed * 1664525 + 1013904223) % 4294967296;
+        currentSeed = (Math.imul(currentSeed, 1664525) + 1013904223) >>> 0;
     }
 
     const result: GeneratorResult = {
@@ -230,7 +279,7 @@ export function generateRandomValidSchedules(
             maxAttempts,
             seed,
             timeMs: Date.now() - startTime,
-            budgetExhausted: totalAttempts >= maxAttempts
+            budgetExhausted: totalAttempts >= maxAttempts || totalRecursions >= maxNodes
         }
     };
 
