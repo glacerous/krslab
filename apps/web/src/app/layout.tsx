@@ -29,17 +29,14 @@ const spaceMono = Space_Mono({
 
 export const metadata: Metadata = {
     title: {
-        default: "KRSlab - Susun Jadwal Kuliah & KRS Anti-Bentrok Gratis",
+        default: "KRSlab — Atur jadwal kuliah biar gak bentrok",
         template: "%s | KRSlab"
     },
-    description: "Aplikasi susun jadwal kuliah (KRS, IRS, FRS) anti-bentrok gratis untuk mahasiswa Indonesia. Tempel tabel dari SiakadCloud, SIMASTER UGM, SIAK-NG UI, SIX ITB, SIAM UB, MyITS, iGracias, eCampuz, BIMA, atau Excel untuk acak kombinasi tanpa bentrok dalam 1 klik.",
+    description: "Tempel tabel dari portal kampus, geser kelas langsung di grid, cari yang gak bentrok. Gratis, tanpa akun.",
     applicationName: SITE_NAME,
     keywords: [
-        "KRSlab", "susun jadwal kuliah", "simulasi krs", "aplikasi krs", "jadwal kuliah anti bentrok",
-        "war krs", "KRS", "IRS", "FRS", "Kartu Rencana Studi", "krs planner indonesia",
-        "susun jadwal otomatis", "class conflict resolver", "academic schedule planner",
-        "SiakadCloud", "SIAKAD", "SIMASTER UGM", "SIAK-NG UI", "SIX ITB", "SIAM UB",
-        "MyITS", "iGracias Telkom", "eCampuz", "BIMA UPNYK", "BINUS", "jadwal kuliah mahasiswa"
+        "KRSlab", "susun jadwal kuliah", "simulasi krs", "war krs", "KRS", "IRS", "FRS",
+        "jadwal kuliah gak bentrok", "SIAKAD", "SiakadCloud", "SIMASTER", "SIAK-NG", "SIX", "SIAM", "BIMA"
     ],
     authors: [{ name: "Azzaky Raihan", url: "https://github.com/glacerous" }],
     creator: "Azzaky Raihan",
@@ -55,33 +52,37 @@ export const metadata: Metadata = {
     },
     icons: {
         icon: [
+            { url: "/favicon.ico", sizes: "16x16 32x32 48x48", type: "image/x-icon" },
             { url: "/icon.svg", type: "image/svg+xml" },
+            { url: "/icon-48.png", sizes: "48x48", type: "image/png" },
+            { url: "/icon-96.png", sizes: "96x96", type: "image/png" },
             { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
             { url: "/icon-512.png", sizes: "512x512", type: "image/png" },
         ],
+        shortcut: "/favicon.ico",
         apple: "/apple-touch-icon.png",
     },
     openGraph: {
         type: "website",
         locale: "id_ID",
         alternateLocale: ["en_US"],
-        url: SITE_URL,
-        title: "KRSlab - Susun Jadwal Kuliah & KRS Anti-Bentrok Gratis",
-        description: "Susun jadwal kuliah (KRS, IRS, FRS) tanpa bentrok dalam hitungan detik. Mendukung SiakadCloud, SIMASTER, SIAK-NG, SIX, SIAM, MyITS, iGracias, eCampuz, BIMA, dan Excel.",
+        url: `${SITE_URL}/`,
+        title: "KRSlab — Atur jadwal kuliah biar gak bentrok",
+        description: "Tempel tabel dari portal kampus, geser kelas langsung di grid, cari yang gak bentrok. Gratis, tanpa akun.",
         siteName: SITE_NAME,
         images: [
             {
                 url: "/share-og.png",
                 width: 1200,
                 height: 630,
-                alt: "KRSlab - Susun Jadwal Kuliah & KRS Anti-Bentrok",
+                alt: "KRSlab",
             }
         ]
     },
     twitter: {
         card: "summary_large_image",
-        title: "KRSlab - Susun Jadwal Kuliah & KRS Anti-Bentrok Gratis",
-        description: "Susun jadwal kuliah (KRS, IRS, FRS) tanpa bentrok dalam hitungan detik. Gratis & tanpa akun.",
+        title: "KRSlab — Atur jadwal kuliah biar gak bentrok",
+        description: "Tempel tabel dari portal kampus, geser kelas langsung di grid, cari yang gak bentrok. Gratis, tanpa akun.",
         images: ["/share-og.png"],
         creator: "@thefuturehold",
     },
@@ -104,14 +105,14 @@ const JSON_LD = {
         {
             "@type": "WebSite",
             "name": SITE_NAME,
-            "alternateName": ["KRS Lab", "KRSlab Planner"],
-            "url": SITE_URL,
+            "alternateName": ["KRS Lab"],
+            "url": `${SITE_URL}/`,
             "inLanguage": ["id", "en"],
         },
         {
             "@type": "SoftwareApplication",
             "name": SITE_NAME,
-            "url": SITE_URL,
+            "url": `${SITE_URL}/`,
             "applicationCategory": "EducationalApplication",
             "operatingSystem": "Web",
             "inLanguage": ["id", "en"],
@@ -121,13 +122,13 @@ const JSON_LD = {
                 "price": "0",
                 "priceCurrency": "IDR",
             },
-            "description": "Perencana jadwal kuliah dan simulasi KRS/IRS/FRS anti-bentrok gratis untuk mahasiswa Indonesia. Mendukung impor tabel SiakadCloud, SIMASTER, SIAK-NG, SIX, SIAM, MyITS, iGracias, eCampuz, BIMA, dan Excel.",
+            "description": "Tempel tabel dari portal kampus, geser kelas langsung di grid, cari yang gak bentrok. Gratis, tanpa akun.",
             "featureList": [
-                "Deteksi bentrok jadwal kuliah otomatis",
-                "Auto-schedule & acak kombinasi bebas bentrok",
-                "Filter hari libur, jam kuliah, maks hari kampus, dan jeda kelas",
-                "Impor tabel dari berbagai portal SIAKAD kampus & Excel/CSV",
-                "Bagikan link jadwal & daftar matkul seprodi",
+                "Deteksi bentrok otomatis",
+                "Acak kombinasi jadwal yang gak bentrok",
+                "Filter hari libur, jam kuliah, dan jeda kelas",
+                "Impor tabel dari SIAKAD, BIMA, SIMASTER, Excel/CSV",
+                "Bagikan link jadwal & daftar matkul",
                 "Ekspor PNG, kalender (.ics), dan daftar kode KRS",
             ],
         },

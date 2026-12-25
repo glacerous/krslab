@@ -1552,10 +1552,9 @@ function WorkspaceContent() {
                     </span>
                 </div>
                 <noscript>
-                    <h1>KRSlab — Susun Jadwal Kuliah &amp; KRS Anti-Bentrok Gratis</h1>
+                    <h1>KRSlab — Atur jadwal kuliah biar gak bentrok</h1>
                     <p>
-                        Aplikasi susun jadwal kuliah (KRS, IRS, FRS) anti-bentrok untuk SiakadCloud, SIMASTER UGM,
-                        SIAK-NG UI, SIX ITB, SIAM UB, MyITS, iGracias, eCampuz, BIMA UPNYK, BINUS, dan Excel.
+                        Tempel tabel dari portal kampus, geser kelas langsung di grid, cari yang gak bentrok. Gratis, tanpa akun.
                     </p>
                     <a href="/changelog">Changelog</a>
                 </noscript>

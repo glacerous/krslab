@@ -2,9 +2,9 @@ import { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
     return {
-        name: "KRSlab - Susun Jadwal Kuliah & KRS Anti-Bentrok",
+        name: "KRSlab — Atur jadwal kuliah biar gak bentrok",
         short_name: "KRSlab",
-        description: "Susun jadwal kuliah (KRS, IRS, FRS) anti-bentrok otomatis untuk mahasiswa Indonesia. Gratis tanpa akun.",
+        description: "Tempel tabel dari portal kampus, geser kelas langsung di grid, cari yang gak bentrok. Gratis, tanpa akun.",
         start_url: "/",
         display: "standalone",
         lang: "id",
@@ -16,6 +16,16 @@ export default function manifest(): MetadataRoute.Manifest {
                 src: "/icon.svg",
                 sizes: "any",
                 type: "image/svg+xml",
+            },
+            {
+                src: "/icon-48.png",
+                sizes: "48x48",
+                type: "image/png",
+            },
+            {
+                src: "/icon-96.png",
+                sizes: "96x96",
+                type: "image/png",
             },
             {
                 src: "/icon-192.png",
