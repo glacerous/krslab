@@ -121,4 +121,78 @@ test.describe("Editor Drag & Focus Regressions", () => {
         await catalogRows.nth(6).click();
         await expect.poll(async () => page.locator("[data-subject-id]").count()).toBeGreaterThan(afterDragCount);
     });
+
+    test("dragging card by edge so body overlaps ghost still snaps and switches section", async ({ page }) => {
+        await loadSampleSchedule(page);
+
+        const card = page.locator("[data-subject-id]").first();
+        const subjectId = await card.getAttribute("data-subject-id");
+        const originalClassId = await card.getAttribute("data-class-id");
+        expect(subjectId && originalClassId).toBeTruthy();
+
+        // Click first so ghosts are mounted and we can measure target bounds
+        await card.click();
+        const ghost = page.locator("[data-ghost-class-id]").first();
+        await expect(ghost).toBeVisible({ timeout: 5000 });
+        const targetClassId = await ghost.getAttribute("data-ghost-class-id");
+        const cardBox = (await card.boundingBox())!;
+        const ghostBox = (await ghost.boundingBox())!;
+
+        // Grab near top-left edge, then place pointer slightly right of ghost so only the card body overlaps
+        const grabX = cardBox.x + cardBox.width - 10;
+        const grabY = cardBox.y + 12;
+        const releaseX = ghostBox.x + ghostBox.width + 18;
+        const releaseY = ghostBox.y + 20;
+
+        await page.mouse.move(grabX, grabY);
+        await page.mouse.down();
+        await page.mouse.move(releaseX, releaseY, { steps: 6 });
+        await expect(ghost).toHaveClass(/ring-2/);
+        await page.mouse.up();
+
+        await expect(page.locator(`[data-subject-id="${subjectId}"]`).first()).toHaveAttribute("data-class-id", targetClassId!);
+    });
+
+    test("fast drag of unfocused card directly onto ghost snaps on drop", async ({ page }) => {
+        await loadSampleSchedule(page);
+
+        const card = page.locator("[data-subject-id]").first();
+        const subjectId = await card.getAttribute("data-subject-id");
+        const originalClassId = await card.getAttribute("data-class-id");
+
+        // Measure ghost coords once, then reset focus so drag starts from unfocused state
+        await card.click();
+        const ghost = page.locator("[data-ghost-class-id]").first();
+        await expect(ghost).toBeVisible({ timeout: 5000 });
+        const targetClassId = await ghost.getAttribute("data-ghost-class-id");
+        const ghostBox = (await ghost.boundingBox())!;
+        await card.click();
+        await expect(ghost).toHaveCount(0);
+
+        const cardBox = (await card.boundingBox())!;
+        await page.mouse.move(cardBox.x + cardBox.width / 2, cardBox.y + cardBox.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(ghostBox.x + ghostBox.width / 2, ghostBox.y + ghostBox.height / 2, { steps: 2 });
+        await page.mouse.up();
+
+        await expect(page.locator(`[data-subject-id="${subjectId}"]`).first()).toHaveAttribute("data-class-id", targetClassId!);
+        expect(targetClassId).not.toBe(originalClassId);
+    });
+
+    test("dragging card into top-left header bar does not trigger trash delete", async ({ page }) => {
+        await loadSampleSchedule(page);
+
+        const beforeCount = await page.locator("[data-subject-id]").count();
+        const card = page.locator("[data-subject-id]").first();
+        const box = (await card.boundingBox())!;
+
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(100, 20, { steps: 5 });
+
+        await expect(page.getByText(/buang ke sini aja|drop it right in/i)).toHaveCount(0);
+        await page.mouse.up();
+
+        await expect.poll(async () => page.locator("[data-subject-id]").count()).toBe(beforeCount);
+    });
 });

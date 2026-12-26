@@ -222,43 +222,72 @@ export const CoursePanel = memo(function CoursePanel({
         };
         didSidebarDragRef.current = false;
 
-        let cachedGridRect: DOMRect | null = null;
-        let cachedGhostTargets: Array<{
-            classId: string;
-            left: number;
-            right: number;
-            top: number;
-            bottom: number;
-            width: number;
-            height: number;
-            className: string | null;
-            timeText: string | null;
-        }> = [];
-
-        const refreshDragRects = () => {
+        const hitTestTargets = (clientX: number, clientY: number, st: NonNullable<typeof sidebarDragStateRef.current>) => {
             const gridElem = document.getElementById("krs-grid-capture");
-            cachedGridRect = gridElem?.getBoundingClientRect() ?? null;
-            const ghostNodes = document.querySelectorAll<HTMLElement>("[data-ghost-class-id]");
-            cachedGhostTargets = [];
-            for (let i = 0; i < ghostNodes.length; i++) {
-                const node = ghostNodes[i]!;
-                const cId = node.dataset.ghostClassId;
-                if (!cId) continue;
-                const r = node.getBoundingClientRect();
-                const cls = sub.classes.find((c) => c.classId === cId);
-                const firstMeeting = cls?.meetings?.[0];
-                cachedGhostTargets.push({
-                    classId: cId,
-                    left: r.left,
-                    right: r.right,
-                    top: r.top,
-                    bottom: r.bottom,
-                    width: r.width,
-                    height: r.height,
-                    className: cls?.className ?? null,
-                    timeText: firstMeeting ? `${firstMeeting.start}-${firstMeeting.end}` : null,
-                });
+            const gridRect = gridElem?.getBoundingClientRect() ?? null;
+            const nextInGrid = Boolean(
+                gridRect &&
+                clientX >= gridRect.left &&
+                clientX <= gridRect.right &&
+                clientY >= gridRect.top &&
+                clientY <= gridRect.bottom
+            );
+
+            let nextGhostId: string | null = null;
+            let nextGhostW: number | null = null;
+            let nextGhostH: number | null = null;
+            let nextGhostLabel: string | null = null;
+            let nextGhostTime: string | null = null;
+
+            if (nextInGrid) {
+                const scrollViewport = gridElem?.querySelector<HTMLElement>("[class*='overflow-y-auto']");
+                const clipRect = scrollViewport?.getBoundingClientRect() ?? gridRect;
+                const ghostNodes = gridElem?.querySelectorAll<HTMLElement>("[data-ghost-class-id]") ?? [];
+                let bestRatio = 0;
+
+                const cardW = st.inGrid ? 168 : st.originRect.width;
+                const cardH = st.inGrid ? 84 : st.originRect.height;
+                const cardLeft = clientX - cardW / 2;
+                const cardTop = clientY - cardH / 2;
+                const cardRect = { left: cardLeft, top: cardTop, right: cardLeft + cardW, bottom: cardTop + cardH, width: cardW, height: cardH };
+
+                for (let i = 0; i < ghostNodes.length; i++) {
+                    const node = ghostNodes[i]!;
+                    const cId = node.dataset.ghostClassId;
+                    if (!cId) continue;
+                    const raw = node.getBoundingClientRect();
+                    const left = clipRect ? Math.max(raw.left, clipRect.left) : raw.left;
+                    const right = clipRect ? Math.min(raw.right, clipRect.right) : raw.right;
+                    const top = clipRect ? Math.max(raw.top, clipRect.top) : raw.top;
+                    const bottom = clipRect ? Math.min(raw.bottom, clipRect.bottom) : raw.bottom;
+                    if (right <= left || bottom <= top) continue;
+
+                    const exactHit = clientX >= left && clientX <= right && clientY >= top && clientY <= bottom;
+                    let ratio = 0;
+                    if (!exactHit) {
+                        const ix = Math.max(0, Math.min(cardRect.right, right) - Math.max(cardRect.left, left));
+                        const iy = Math.max(0, Math.min(cardRect.bottom, bottom) - Math.max(cardRect.top, top));
+                        const inter = ix * iy;
+                        if (inter > 0) {
+                            ratio = inter / Math.min(Math.max(1, cardW * cardH), Math.max(1, (right - left) * (bottom - top)));
+                        }
+                    }
+
+                    if (exactHit || (ratio >= 0.3 && ratio > bestRatio)) {
+                        const cls = sub.classes.find((c) => c.classId === cId);
+                        const firstMeeting = cls?.meetings?.[0];
+                        nextGhostId = cId;
+                        nextGhostW = raw.width;
+                        nextGhostH = raw.height;
+                        nextGhostLabel = cls?.className ?? null;
+                        nextGhostTime = firstMeeting ? `${firstMeeting.start}-${firstMeeting.end}` : null;
+                        if (exactHit) break;
+                        bestRatio = ratio;
+                    }
+                }
             }
+
+            return { nextInGrid, nextGhostId, nextGhostW, nextGhostH, nextGhostLabel, nextGhostTime };
         };
 
         const updateVisualFrame = () => {
@@ -272,34 +301,7 @@ export const CoursePanel = memo(function CoursePanel({
                 floatingDragCardRef.current.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(${st.inGrid ? 1 : 1.03})`;
             }
 
-            const gridRect = cachedGridRect;
-            const nextInGrid = Boolean(
-                gridRect &&
-                st.lastX >= gridRect.left &&
-                st.lastX <= gridRect.right &&
-                st.lastY >= gridRect.top &&
-                st.lastY <= gridRect.bottom
-            );
-
-            let nextGhostId: string | null = null;
-            let nextGhostW: number | null = null;
-            let nextGhostH: number | null = null;
-            let nextGhostLabel: string | null = null;
-            let nextGhostTime: string | null = null;
-
-            if (nextInGrid) {
-                for (let i = 0; i < cachedGhostTargets.length; i++) {
-                    const g = cachedGhostTargets[i]!;
-                    if (st.lastX >= g.left && st.lastX <= g.right && st.lastY >= g.top && st.lastY <= g.bottom) {
-                        nextGhostId = g.classId;
-                        nextGhostW = g.width;
-                        nextGhostH = g.height;
-                        nextGhostLabel = g.className;
-                        nextGhostTime = g.timeText;
-                        break;
-                    }
-                }
-            }
+            const { nextInGrid, nextGhostId, nextGhostW, nextGhostH, nextGhostLabel, nextGhostTime } = hitTestTargets(st.lastX, st.lastY, st);
 
             if (nextInGrid !== st.inGrid || nextGhostId !== st.hoveredGhostClassId) {
                 st.inGrid = nextInGrid;
@@ -340,10 +342,6 @@ export const CoursePanel = memo(function CoursePanel({
                 st.active = true;
                 didSidebarDragRef.current = true;
                 onHoverSubject?.(st.subject.subjectId);
-                refreshDragRects();
-                requestAnimationFrame(() => {
-                    if (sidebarDragStateRef.current?.active) refreshDragRects();
-                });
                 setSidebarDrag({
                     subject: st.subject,
                     startX: st.startX,
@@ -386,8 +384,12 @@ export const CoursePanel = memo(function CoursePanel({
                 return;
             }
 
-            const droppedInGrid = !cancelled && st.inGrid;
-            const droppedGhostClassId = !cancelled ? st.hoveredGhostClassId : null;
+            // Final live hit-test at release coordinates so fast drags never miss a ghost dropzone
+            st.lastX = endEvent.clientX;
+            st.lastY = endEvent.clientY;
+            const finalHit = !cancelled ? hitTestTargets(endEvent.clientX, endEvent.clientY, st) : null;
+            const droppedInGrid = Boolean(finalHit?.nextInGrid);
+            const droppedGhostClassId = finalHit?.nextGhostId ?? null;
             const droppedSubjectId = st.subject.subjectId;
             const alreadySelected = (plan.selectedSubjectIds ?? []).includes(droppedSubjectId);
             const isFrozen = (plan.frozenSubjectIds ?? []).includes(droppedSubjectId);
@@ -447,24 +449,17 @@ export const CoursePanel = memo(function CoursePanel({
 
         const handlePointerUp = (upEvent: PointerEvent) => finishGesture(upEvent, false);
         const handlePointerCancel = (cancelEvent: PointerEvent) => finishGesture(cancelEvent, true);
-        const handleLayoutShift = () => {
-            if (sidebarDragStateRef.current?.active) refreshDragRects();
-        };
 
         const removeListeners = () => {
             window.removeEventListener("pointermove", handlePointerMove);
             window.removeEventListener("pointerup", handlePointerUp);
             window.removeEventListener("pointercancel", handlePointerCancel);
-            window.removeEventListener("resize", handleLayoutShift);
-            window.removeEventListener("scroll", handleLayoutShift, true);
         };
         dragListenersCleanupRef.current = removeListeners;
 
         window.addEventListener("pointermove", handlePointerMove);
         window.addEventListener("pointerup", handlePointerUp);
         window.addEventListener("pointercancel", handlePointerCancel);
-        window.addEventListener("resize", handleLayoutShift);
-        window.addEventListener("scroll", handleLayoutShift, true);
     }, [plan.id, plan.selectedSubjectIds, plan.frozenSubjectIds, language, onSelectClass, setSelectedClassForSubject, toggleSubjectInPlan, onHoverClass, onHoverSubject, cleanupSidebarDrag]);
 
     return (

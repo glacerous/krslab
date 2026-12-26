@@ -154,6 +154,10 @@ interface PointerDragState {
     room?: string;
     startX: number;
     startY: number;
+    originLeft: number;
+    originTop: number;
+    originWidth: number;
+    originHeight: number;
     currentDx: number;
     currentDy: number;
     clientX: number;
@@ -215,6 +219,7 @@ export const ScheduleGrid = memo(function ScheduleGrid({
     }, [onFocusSubject]);
     const [isDragging, setIsDragging] = useState(false);
     const [hoveredGhostClassId, setHoveredGhostClassId] = useState<string | null>(null);
+    const [hoveredGhostHasConflict, setHoveredGhostHasConflict] = useState(false);
     const [isOverRemoveZone, setIsOverRemoveZone] = useState(false);
     const [floatingCard, setFloatingCard] = useState<FloatingDragCard | null>(null);
     const [isSpringingBack, setIsSpringingBack] = useState(false);
@@ -226,8 +231,7 @@ export const ScheduleGrid = memo(function ScheduleGrid({
     const hoveredGhostRef = useRef<string | null>(null);
     const isRemoveZoneRef = useRef(false);
     const floatingCardRef = useRef<HTMLDivElement | null>(null);
-    const cachedGhostRectsRef = useRef<{ classId: string; left: number; right: number; top: number; bottom: number }[]>([]);
-    const cachedLeftPanelRightRef = useRef<number | null>(null);
+    const scrollContainerRef = useRef<HTMLDivElement | null>(null);
     const springTimeoutRef = useRef<number | null>(null);
     const removeCardTimeoutRef = useRef<number | null>(null);
     const removeOverlayTimeoutRef = useRef<number | null>(null);
@@ -300,14 +304,13 @@ export const ScheduleGrid = memo(function ScheduleGrid({
             pointerDragRef.current = null;
         }
 
-        cachedGhostRectsRef.current = [];
-        cachedLeftPanelRightRef.current = null;
         hoveredGhostRef.current = null;
         suppressNextGridClickRef.current = false;
         setFloatingCard(null);
         setIsSpringingBack(false);
         setIsDragging(false);
         setHoveredGhostClassId(null);
+        setHoveredGhostHasConflict(false);
         updateRemoveHover(false);
         setActiveDraggingCard(null);
         if (clearFocus && wasDraggingVisual) {
@@ -816,24 +819,75 @@ export const ScheduleGrid = memo(function ScheduleGrid({
         return list;
     }, [selectedClasses, allSubjects, droppedOptimisticPicks]);
 
-    const refreshDragHitRects = useCallback(() => {
-        const leftPanelRect = document.getElementById("tour-course-panel")?.getBoundingClientRect();
-        cachedLeftPanelRightRef.current =
-            onRemoveSubjectRef.current && leftPanelRect && leftPanelRect.width > 0
-                ? leftPanelRect.right
-                : null;
+    const hitTestDragTargets = useCallback((
+        clientX: number,
+        clientY: number,
+        cardRect: { left: number; top: number; right: number; bottom: number; width: number; height: number } | null
+    ) => {
+        // 1. Check full bounds of visible left course panel so dragging into header bar never deletes a course
+        const leftPanel = onRemoveSubjectRef.current
+            ? document.getElementById("tour-course-panel")
+            : null;
+        const leftRect = leftPanel?.getBoundingClientRect() ?? null;
+        const overRemove = Boolean(
+            leftRect &&
+            leftRect.width > 0 &&
+            clientX >= leftRect.left &&
+            clientX <= leftRect.right &&
+            clientY >= leftRect.top &&
+            clientY <= leftRect.bottom
+        );
+        if (overRemove) {
+            return { overRemove: true, ghostClassId: null as string | null, ghostHasConflict: false };
+        }
 
-        const ghostNodes = gridRef.current?.querySelectorAll("[data-ghost-class-id]") || [];
-        cachedGhostRectsRef.current = Array.from(ghostNodes).map((el) => {
-            const r = el.getBoundingClientRect();
-            return {
-                classId: el.getAttribute("data-ghost-class-id") || "",
-                left: r.left,
-                right: r.right,
-                top: r.top,
-                bottom: r.bottom,
-            };
-        }).filter((g) => g.classId);
+        // 2. Live-query visible ghost nodes clipped to scroll viewport (no stale cache race)
+        const clipRect = scrollContainerRef.current?.getBoundingClientRect() ?? null;
+        const ghostNodes = gridRef.current?.querySelectorAll<HTMLElement>("[data-ghost-class-id]") ?? [];
+
+        let bestOverlapClassId: string | null = null;
+        let bestOverlapConflict = false;
+        let bestOverlapRatio = 0;
+
+        for (let i = 0; i < ghostNodes.length; i++) {
+            const el = ghostNodes[i]!;
+            const classId = el.getAttribute("data-ghost-class-id");
+            if (!classId) continue;
+            const raw = el.getBoundingClientRect();
+            const left = clipRect ? Math.max(raw.left, clipRect.left) : raw.left;
+            const right = clipRect ? Math.min(raw.right, clipRect.right) : raw.right;
+            const top = clipRect ? Math.max(raw.top, clipRect.top) : raw.top;
+            const bottom = clipRect ? Math.min(raw.bottom, clipRect.bottom) : raw.bottom;
+            if (right <= left || bottom <= top) continue;
+
+            const hasConflict = el.getAttribute("data-ghost-conflict") === "true";
+
+            if (clientX >= left && clientX <= right && clientY >= top && clientY <= bottom) {
+                return { overRemove: false, ghostClassId: classId, ghostHasConflict: hasConflict };
+            }
+
+            if (cardRect) {
+                const ix = Math.max(0, Math.min(cardRect.right, right) - Math.max(cardRect.left, left));
+                const iy = Math.max(0, Math.min(cardRect.bottom, bottom) - Math.max(cardRect.top, top));
+                const intersection = ix * iy;
+                if (intersection > 0) {
+                    const cardArea = Math.max(1, cardRect.width * cardRect.height);
+                    const ghostArea = Math.max(1, (right - left) * (bottom - top));
+                    const ratio = intersection / Math.min(cardArea, ghostArea);
+                    if (ratio >= 0.3 && ratio > bestOverlapRatio) {
+                        bestOverlapRatio = ratio;
+                        bestOverlapClassId = classId;
+                        bestOverlapConflict = hasConflict;
+                    }
+                }
+            }
+        }
+
+        return {
+            overRemove: false,
+            ghostClassId: bestOverlapClassId,
+            ghostHasConflict: bestOverlapConflict,
+        };
     }, []);
 
     const attemptSelectClass = useCallback((subjectId: string, classId: string) => {
@@ -847,11 +901,33 @@ export const ScheduleGrid = memo(function ScheduleGrid({
         return true;
     }, [language]);
 
+    // Re-evaluate snap hit-test once ghosts mount or column count shifts (e.g. Saturday auto-show)
+    useEffect(() => {
+        const curState = pointerDragRef.current;
+        if (!curState || !curState.isMoved) return;
+        const cardRect = {
+            left: curState.originLeft + curState.currentDx,
+            top: curState.originTop + curState.currentDy,
+            right: curState.originLeft + curState.currentDx + curState.originWidth,
+            bottom: curState.originTop + curState.currentDy + curState.originHeight,
+            width: curState.originWidth,
+            height: curState.originHeight,
+        };
+        const hit = hitTestDragTargets(curState.clientX, curState.clientY, cardRect);
+        updateRemoveHover(hit.overRemove);
+        if (hit.ghostClassId !== hoveredGhostRef.current) {
+            hoveredGhostRef.current = hit.ghostClassId;
+            setHoveredGhostClassId(hit.ghostClassId);
+            setHoveredGhostHasConflict(hit.ghostHasConflict);
+        }
+    }, [isDragging, activeGhostSubjectId, visibleDays.length, hitTestDragTargets, updateRemoveHover]);
+
     // Pointer drag handlers for moving cards between class slots (window-scoped once started)
     const handlePointerDown = (
         e: React.PointerEvent<HTMLDivElement>,
         cls: any,
-        meetingIdx: number
+        meetingIdx: number,
+        cardHeight?: number
     ) => {
         if (e.button !== 0) return;
 
@@ -863,6 +939,8 @@ export const ScheduleGrid = memo(function ScheduleGrid({
         const isFrozen = frozenSubjectIdsRef.current.includes(cls.subjectId);
         const target = e.currentTarget;
         const wasFocusedOnDown = focusedSubjectIdRef.current === cls.subjectId;
+        const originRect = target.getBoundingClientRect();
+        const normalizedHeight = cardHeight && cardHeight > 0 ? cardHeight : originRect.height;
 
         try {
             target.setPointerCapture(e.pointerId);
@@ -880,6 +958,10 @@ export const ScheduleGrid = memo(function ScheduleGrid({
             room: m?.room,
             startX: e.clientX,
             startY: e.clientY,
+            originLeft: originRect.left,
+            originTop: originRect.top,
+            originWidth: originRect.width,
+            originHeight: normalizedHeight,
             currentDx: 0,
             currentDy: 0,
             clientX: e.clientX,
@@ -897,6 +979,25 @@ export const ScheduleGrid = memo(function ScheduleGrid({
                 meetingIdx
             });
         }
+
+        const applyHitTest = (curState: PointerDragState) => {
+            const cardRect = {
+                left: curState.originLeft + curState.currentDx,
+                top: curState.originTop + curState.currentDy,
+                right: curState.originLeft + curState.currentDx + curState.originWidth,
+                bottom: curState.originTop + curState.currentDy + curState.originHeight,
+                width: curState.originWidth,
+                height: curState.originHeight,
+            };
+            const hit = hitTestDragTargets(curState.clientX, curState.clientY, cardRect);
+            updateRemoveHover(hit.overRemove);
+            if (hit.ghostClassId !== hoveredGhostRef.current) {
+                hoveredGhostRef.current = hit.ghostClassId;
+                setHoveredGhostClassId(hit.ghostClassId);
+                setHoveredGhostHasConflict(hit.ghostHasConflict);
+            }
+            return hit;
+        };
 
         const onWindowPointerMove = (moveEvent: PointerEvent) => {
             const state = pointerDragRef.current;
@@ -920,27 +1021,19 @@ export const ScheduleGrid = memo(function ScheduleGrid({
                 setIsDragging(true);
                 setFocusedSubjectId(state.subjectId);
 
-                refreshDragHitRects();
-                requestAnimationFrame(() => {
-                    if (pointerDragRef.current?.isMoved) refreshDragHitRects();
+                setFloatingCard({
+                    subjectName: state.subjectName,
+                    className: state.className,
+                    timeText: state.timeText,
+                    room: state.room,
+                    left: state.originLeft,
+                    top: state.originTop,
+                    width: state.originWidth,
+                    height: state.originHeight,
+                    initialDx: dx,
+                    initialDy: dy,
+                    removing: false,
                 });
-
-                const rect = state.targetElem?.getBoundingClientRect();
-                if (rect) {
-                    setFloatingCard({
-                        subjectName: state.subjectName,
-                        className: state.className,
-                        timeText: state.timeText,
-                        room: state.room,
-                        left: rect.left,
-                        top: rect.top,
-                        width: rect.width,
-                        height: rect.height,
-                        initialDx: dx,
-                        initialDy: dy,
-                        removing: false,
-                    });
-                }
             }
 
             if (state.isMoved) {
@@ -960,27 +1053,7 @@ export const ScheduleGrid = memo(function ScheduleGrid({
                             floatingCardRef.current.style.transition = "none";
                         }
 
-                        const leftRight = cachedLeftPanelRightRef.current;
-                        const overRemove = Boolean(leftRight !== null && curState.clientX <= leftRight);
-                        updateRemoveHover(overRemove);
-
-                        if (overRemove) {
-                            if (hoveredGhostRef.current !== null) {
-                                hoveredGhostRef.current = null;
-                                setHoveredGhostClassId(null);
-                            }
-                        } else {
-                            const cx = curState.clientX;
-                            const cy = curState.clientY;
-                            const hit = cachedGhostRectsRef.current.find(
-                                (g) => cx >= g.left && cx <= g.right && cy >= g.top && cy <= g.bottom
-                            );
-                            const targetClassId = hit?.classId || null;
-                            if (targetClassId !== hoveredGhostRef.current) {
-                                hoveredGhostRef.current = targetClassId;
-                                setHoveredGhostClassId(targetClassId);
-                            }
-                        }
+                        applyHitTest(curState);
                     });
                 }
             }
@@ -990,15 +1063,7 @@ export const ScheduleGrid = memo(function ScheduleGrid({
             window.removeEventListener("pointermove", onWindowPointerMove);
             window.removeEventListener("pointerup", onWindowPointerUp);
             window.removeEventListener("pointercancel", onWindowPointerCancel);
-            window.removeEventListener("resize", onLayoutShift);
-            window.removeEventListener("scroll", onLayoutShift, true);
             target.removeEventListener("lostpointercapture", onLostCapture);
-        };
-
-        const onLayoutShift = () => {
-            if (pointerDragRef.current?.isMoved) {
-                refreshDragHitRects();
-            }
         };
 
         const onLostCapture = () => {
@@ -1035,8 +1100,15 @@ export const ScheduleGrid = memo(function ScheduleGrid({
                     suppressNextGridClickRef.current = false;
                 }, 0);
 
-                const targetClassId = hoveredGhostRef.current;
-                if (isRemoveZoneRef.current && onRemoveSubjectRef.current) {
+                // Always run a final live hit-test at the exact release coordinates so fast flicks never miss snap
+                state.currentDx = upEvent.clientX - state.startX;
+                state.currentDy = upEvent.clientY - state.startY;
+                state.clientX = upEvent.clientX;
+                state.clientY = upEvent.clientY;
+                const finalHit = applyHitTest(state);
+
+                const targetClassId = finalHit.ghostClassId;
+                if (finalHit.overRemove && onRemoveSubjectRef.current) {
                     const droppedSubId = state.subjectId;
                     const dropDx = state.currentDx;
                     const dropDy = state.currentDy;
@@ -1070,6 +1142,7 @@ export const ScheduleGrid = memo(function ScheduleGrid({
                     setIsDragging(false);
                     hoveredGhostRef.current = null;
                     setHoveredGhostClassId(null);
+                    setHoveredGhostHasConflict(false);
                     setActiveDraggingCard(null);
                     pointerDragRef.current = null;
 
@@ -1087,12 +1160,15 @@ export const ScheduleGrid = memo(function ScheduleGrid({
 
                     setFloatingCard(null);
                     setJustDroppedSubjectId(droppedSubId);
-                    setDroppedOptimisticPicks((prev) => ({ ...prev, [droppedSubId]: targetClassId }));
+                    if (onSelectClassRef.current && targetClassId !== state.classId) {
+                        setDroppedOptimisticPicks((prev) => ({ ...prev, [droppedSubId]: targetClassId }));
+                    }
                     onSelectClassRef.current?.(droppedSubId, targetClassId);
                     setFocusedSubjectId(null);
                     setIsDragging(false);
                     hoveredGhostRef.current = null;
                     setHoveredGhostClassId(null);
+                    setHoveredGhostHasConflict(false);
                     updateRemoveHover(false);
                     setActiveDraggingCard(null);
                     pointerDragRef.current = null;
@@ -1103,6 +1179,7 @@ export const ScheduleGrid = memo(function ScheduleGrid({
                     }, 300);
                 } else {
                     updateRemoveHover(false);
+                    setHoveredGhostHasConflict(false);
                     setIsSpringingBack(true);
                     if (floatingCardRef.current) {
                         floatingCardRef.current.style.transition = "transform 200ms ease-out";
@@ -1115,6 +1192,7 @@ export const ScheduleGrid = memo(function ScheduleGrid({
                         setIsDragging(false);
                         hoveredGhostRef.current = null;
                         setHoveredGhostClassId(null);
+                        setHoveredGhostHasConflict(false);
                         setActiveDraggingCard(null);
                         pointerDragRef.current = null;
                     }, 200);
@@ -1136,8 +1214,6 @@ export const ScheduleGrid = memo(function ScheduleGrid({
         window.addEventListener("pointermove", onWindowPointerMove);
         window.addEventListener("pointerup", onWindowPointerUp);
         window.addEventListener("pointercancel", onWindowPointerCancel);
-        window.addEventListener("resize", onLayoutShift);
-        window.addEventListener("scroll", onLayoutShift, true);
         target.addEventListener("lostpointercapture", onLostCapture);
     };
 
@@ -1167,7 +1243,7 @@ export const ScheduleGrid = memo(function ScheduleGrid({
                     <DayHeaders compact={compact} language={language} days={visibleDays} />
 
                     {/* Grid Area with Architectural Dot Matrix */}
-                    <div className="flex-1 relative overflow-y-auto no-scrollbar bg-transparent">
+                    <div ref={scrollContainerRef} className="flex-1 relative overflow-y-auto no-scrollbar bg-transparent">
                         <div
                             className="relative flex"
                             style={{ height: `${totalHeight}px` }}
@@ -1218,6 +1294,7 @@ export const ScheduleGrid = memo(function ScheduleGrid({
                                                                     key={`ghost-${sec.classId}-${mIdx}`}
                                                                     data-tour="ghost-dropzone"
                                                                     data-ghost-class-id={sec.classId}
+                                                                    data-ghost-conflict={conflictInfo.hasConflict ? "true" : "false"}
                                                                     role="button"
                                                                     tabIndex={0}
                                                                     aria-label={`Switch ${activeGhostSubject.name} to section ${sec.className}, ${m.day} ${m.start}-${m.end}${conflictInfo.hasConflict ? `, clashes with ${conflictInfo.clashingName || "other class"}` : ""}`}
@@ -1237,14 +1314,20 @@ export const ScheduleGrid = memo(function ScheduleGrid({
                                                                         }
                                                                     }}
                                                                     className={cn(
-                                                                        "absolute left-[4px] right-[4px] rounded-xl border-[1.5px] border-dashed transition-all duration-300 overflow-hidden flex flex-col justify-between pointer-events-auto cursor-pointer z-40 select-none animate-in fade-in zoom-in-95 duration-200",
+                                                                        "absolute left-[4px] right-[4px] rounded-xl border-[1.5px] border-dashed transition-all duration-150 overflow-hidden flex flex-col justify-between pointer-events-auto cursor-pointer z-40 select-none animate-in fade-in",
                                                                         isGhostCompact ? "px-2 py-1.5" : "p-2.5",
                                                                         conflictInfo.hasConflict
                                                                             ? "border-rose-400 dark:border-rose-500/80 bg-[#fef2f2] dark:bg-[#2b171b] text-rose-800 dark:text-rose-200 shadow-sm"
                                                                             : !currentActiveClassId
                                                                                 ? "border-[#5b82a6]/80 dark:border-sky-400/70 bg-[#f0f6fc] dark:bg-[#132130] hover:bg-[#e4effa] dark:hover:bg-[#192d42] text-[#141413] dark:text-[#f4f4f6] shadow-sm"
                                                                                 : "border-amber-500 dark:border-amber-400/80 bg-[#fffbeb] dark:bg-[#241e12] hover:bg-[#fef3c7] dark:hover:bg-[#2f2716] text-[#141413] dark:text-[#f4f4f6] shadow-sm",
-                                                                        isMagneticHovered && "scale-[1.02] ring-2 ring-amber-500 dark:ring-amber-400 shadow-lg z-50"
+                                                                        isMagneticHovered && (
+                                                                            conflictInfo.hasConflict
+                                                                                ? "scale-[1.02] ring-2 ring-rose-500 dark:ring-rose-400 shadow-lg z-50"
+                                                                                : !currentActiveClassId
+                                                                                    ? "scale-[1.02] ring-2 ring-sky-500 dark:ring-sky-400 shadow-lg z-50"
+                                                                                    : "scale-[1.02] ring-2 ring-amber-500 dark:ring-amber-400 shadow-lg z-50"
+                                                                        )
                                                                     )}
                                                                     style={{
                                                                         top: `${pos.top + 2}px`,
@@ -1373,7 +1456,7 @@ export const ScheduleGrid = memo(function ScheduleGrid({
                                                         }
                                                     }}
                                                     onClick={(e) => e.stopPropagation()}
-                                                    onPointerDown={readOnly ? undefined : (e) => handlePointerDown(e, cls, mIdx)}
+                                                    onPointerDown={readOnly ? undefined : (e) => handlePointerDown(e, cls, mIdx, layout.height)}
                                                     className={cn(
                                                         // Clean solid white card, flowing naturally from top
                                                         "group absolute rounded-xl flex flex-col justify-start pointer-events-auto select-none overflow-hidden",
@@ -1677,7 +1760,11 @@ export const ScheduleGrid = memo(function ScheduleGrid({
                         "rounded-xl p-2.5 flex flex-col justify-start select-none overflow-hidden shadow-lg",
                         isOverRemoveZone || floatingCard.removing
                             ? "bg-rose-50 dark:bg-rose-950/95 border border-rose-400 dark:border-rose-500 ring-2 ring-rose-500"
-                            : "bg-white dark:bg-[#202027] border border-[#dcdcd6] dark:border-[#343440] ring-2 ring-[#141413] dark:ring-[#f4f4f6]"
+                            : hoveredGhostClassId
+                                ? hoveredGhostHasConflict
+                                    ? "bg-white dark:bg-[#202027] border border-rose-400 dark:border-rose-500 ring-2 ring-rose-500"
+                                    : "bg-white dark:bg-[#202027] border border-amber-500 dark:border-amber-400 ring-2 ring-amber-500"
+                                : "bg-white dark:bg-[#202027] border border-[#dcdcd6] dark:border-[#343440] ring-2 ring-[#141413] dark:ring-[#f4f4f6]"
                     )}
                 >
                     <div className="flex items-center justify-between gap-1.5 min-w-0">
