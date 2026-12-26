@@ -52,6 +52,7 @@ import { getTranslation } from "@/lib/i18n";
 import { switchThemeWithTransition, switchLanguageWithTransition } from "@/lib/theme-transition";
 import { buildKrsChecklistText, buildScheduleIcs, getScheduledItems } from "@/lib/export-schedule";
 import { createShortPlanShareUrl, createShortWorkspaceShareUrl, createShortCatalogShareUrl, copyTextToClipboard, isValidSharePayload } from "@/lib/share";
+import { track } from "@/lib/analytics";
 import { useOnboarding } from "@/lib/onboarding/useOnboarding";
 import { IntroCard } from "@/components/onboarding/IntroCard";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -506,6 +507,9 @@ function WorkspaceContent() {
                 if (isGuideMenuOpen) {
                     setIsGuideMenuOpen(false);
                 }
+                if (isExportMenuOpen) {
+                    setIsExportMenuOpen(false);
+                }
                 if (isRenamingTopBar) {
                     setIsRenamingTopBar(false);
                 }
@@ -521,7 +525,7 @@ function WorkspaceContent() {
         };
         window.addEventListener("keydown", handleKeyDown);
         return () => window.removeEventListener("keydown", handleKeyDown);
-    }, [activeOverlay, closeOverlay, handleCloseTour, isMobileCoursesOpen, isSourceMenuOpen, isPlanMenuOpen, isPrefsOpen, isGuideMenuOpen, isRenamingTopBar]);
+    }, [activeOverlay, closeOverlay, handleCloseTour, isMobileCoursesOpen, isSourceMenuOpen, isPlanMenuOpen, isPrefsOpen, isGuideMenuOpen, isExportMenuOpen, isRenamingTopBar]);
 
     const handleSaveTopBarRename = () => {
         if (!activePlan) return;
@@ -613,6 +617,7 @@ function WorkspaceContent() {
         const parsed = parseBimaMasterWithDebug(SAMPLE_BIMA_TEXT);
         const sampleName = language === "id" ? "Sampel Informatika" : "Sample Informatics";
         const { planId } = importDatasourceAndCreatePlan(sampleName, parsed.subjects);
+        track("source_imported", { courses: parsed.subjects.length, sample: true });
         const sampleSubIds = parsed.subjects.slice(0, 5).map((s: any) => s.subjectId);
         const sampleClasses: Record<string, string> = {};
         const assignedClasses: any[] = [];
@@ -703,9 +708,17 @@ function WorkspaceContent() {
         }
     }, [_hasHydrated, datasources, activeDatasourceId, plans, activePlanId, setActiveDatasourceId, setActivePlanId, addPlan, addDatasource, language]);
 
-    // Reset preview candidate whenever active plan changes
+    // Reset transient editor/preview state whenever active plan changes
     useEffect(() => {
         setPreviewMapping(null);
+        setPreviewHistory([]);
+        setPreviewHistoryIdx(-1);
+        setGridFocusedSubjectId(null);
+        setHoveredSubjectId(null);
+        setHoveredClassId(null);
+        setIsDragRemoveHover(false);
+        setIsTrashCatching(false);
+        setSolverDiagnostics(null);
     }, [activePlanId]);
 
     // Active Plan and Datasource
@@ -1122,14 +1135,25 @@ function WorkspaceContent() {
         }
     }, [previewMapping, activePlan, activeDatasource]);
 
-    // Clear stuck sidebar hover highlights on Alt+Tab / window blur
+    // Clear stuck sidebar hover & drag-remove overlays on Alt+Tab / window blur / tab hide
     useEffect(() => {
-        const clearHover = () => {
+        const clearTransient = () => {
             setHoveredSubjectId(null);
             setHoveredClassId(null);
+            setIsDragRemoveHover(false);
+            setIsTrashCatching(false);
         };
-        window.addEventListener("blur", clearHover);
-        return () => window.removeEventListener("blur", clearHover);
+        const handleVisibilityChange = () => {
+            if (document.hidden) clearTransient();
+        };
+        window.addEventListener("blur", clearTransient);
+        window.addEventListener("pagehide", clearTransient);
+        document.addEventListener("visibilitychange", handleVisibilityChange);
+        return () => {
+            window.removeEventListener("blur", clearTransient);
+            window.removeEventListener("pagehide", clearTransient);
+            document.removeEventListener("visibilitychange", handleVisibilityChange);
+        };
     }, []);
 
     // Keyboard shortcuts:
@@ -1183,12 +1207,13 @@ function WorkspaceContent() {
         }
         toast.loading(language === "id" ? "Membuat link jadwal..." : "Creating schedule link...", { id: "share-link" });
         try {
-            const { url } = await createShortPlanShareUrl(
+            const { url, isShort } = await createShortPlanShareUrl(
                 window.location.origin,
                 activePlan,
                 activeDatasource,
                 previewMapping ?? undefined
             );
+            track("share_link_created", { type: "plan", short: isShort });
             const copied = await copyTextToClipboard(url);
             if (!copied) {
                 toast.dismiss("share-link");
@@ -1212,13 +1237,14 @@ function WorkspaceContent() {
     const handleCopyWorkspaceTransferLink = async () => {
         toast.loading(language === "id" ? "Membuat link transfer..." : "Creating transfer link...", { id: "transfer-link" });
         try {
-            const { url, tooLarge } = await createShortWorkspaceShareUrl(
+            const { url, isShort, tooLarge } = await createShortWorkspaceShareUrl(
                 window.location.origin,
                 datasources,
                 plans,
                 activePlanId,
                 activeDatasourceId
             );
+            track("share_link_created", { type: "workspace", short: isShort });
             const copied = await copyTextToClipboard(url);
             if (!copied) {
                 toast.dismiss("transfer-link");
@@ -1314,7 +1340,8 @@ function WorkspaceContent() {
         }
         toast.loading(language === "id" ? "Membuat link daftar matkul..." : "Creating course list link...", { id: "share-catalog" });
         try {
-            const { url } = await createShortCatalogShareUrl(window.location.origin, ds);
+            const { url, isShort } = await createShortCatalogShareUrl(window.location.origin, ds);
+            track("share_link_created", { type: "catalog", short: isShort });
             const copied = await copyTextToClipboard(url);
             if (!copied) {
                 toast.dismiss("share-catalog");
@@ -1417,6 +1444,7 @@ function WorkspaceContent() {
         link.download = `KRSlab-${activePlan?.name || "Schedule"}.ics`;
         link.click();
         URL.revokeObjectURL(url);
+        track("export_ics", { courses: items.length });
         toast.success(language === "id" ? "File kalender (.ics) diunduh!" : "Calendar (.ics) downloaded!");
         onboarding.triggerAdvancedTip();
     };
@@ -1458,6 +1486,7 @@ function WorkspaceContent() {
             link.download = `KRSlab-${activePlan?.name || "Schedule"}.png`;
             link.href = dataUrl;
             link.click();
+            track("export_png", { courses: (activePlan?.selectedSubjectIds ?? []).length });
             toast.success("Schedule Exported as PNG!", { id: "export-png" });
             onboarding.triggerAdvancedTip();
         } catch (err) {

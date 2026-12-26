@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { checkClassConflict, Rule, Section, Course, generateRandomValidSchedules, validateRules, GeneratorResult, parseBimaMasterWithDebug } from "@krs/engine";
 import { SAMPLE_BIMA_TEXT } from "./sample-data";
+import { track } from "./analytics";
 
 export interface Meeting {
     day: string;
@@ -918,6 +919,12 @@ export const useAppStore = create<AppStore>()(
                             initialPicks
                         } as any
                     );
+                    track("schedule_generated", {
+                        courses: targetSubjectIds.length,
+                        rules: rules.length,
+                        variants: genResult.variants?.length ?? 0,
+                        timeMs: Math.round(genResult.stats?.timeMs ?? 0)
+                    });
 
                     let blockerSubjects: { subjectId: string; subjectName: string; hits?: number; reason?: string }[] | undefined;
                     if (genResult.blockerSubjects) {
@@ -1064,6 +1071,12 @@ export const useAppStore = create<AppStore>()(
                             initialPicks
                         } as any
                     );
+                    track("schedule_generated", {
+                        courses: targetSubjectIds.length,
+                        rules: rules.length,
+                        variants: genResult.variants?.length ?? 0,
+                        timeMs: Math.round(genResult.stats?.timeMs ?? 0)
+                    });
 
                     let blockerSubjects: { subjectId: string; subjectName: string; hits?: number; reason?: string }[] | undefined;
                     if (genResult.blockerSubjects) {
@@ -1274,6 +1287,12 @@ export const useAppStore = create<AppStore>()(
                             initialPicks
                         } as any
                     );
+                    track("schedule_generated", {
+                        courses: targetSubjectIds.length,
+                        rules: rules.length,
+                        variants: genResult.variants?.length ?? 0,
+                        timeMs: Math.round(genResult.stats?.timeMs ?? 0)
+                    });
 
                     const variants = genResult.variants;
                     failureSummary = genResult.failureSummary;

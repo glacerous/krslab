@@ -7,6 +7,7 @@ import { parseBimaMasterWithDebug } from "@krs/engine";
 import { toast } from "sonner";
 import { X, Trash2, Check, Copy, AlertCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { track } from "@/lib/analytics";
 
 interface DataModalProps {
     isOpen: boolean;
@@ -191,6 +192,10 @@ export function DataModal({ isOpen, onClose, editSourceId }: DataModalProps) {
                 sourceName.trim(),
                 parseResult.subjects
             );
+            track("source_imported", {
+                courses: parseResult.subjects.length,
+                sample: sourceName.toLowerCase().includes("sample")
+            });
 
             if (sourceName.toLowerCase().includes("sample")) {
                 const sampleSubIds = parseResult.subjects.slice(0, 5).map((s: Subject) => s.subjectId);

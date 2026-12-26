@@ -133,7 +133,9 @@ export const CoursePanel = memo(function CoursePanel({
     const didSidebarDragRef = useRef(false);
     const dragRafRef = useRef<number | null>(null);
     const dragSettleTimeoutRef = useRef<number | null>(null);
+    const dragClickResetTimeoutRef = useRef<number | null>(null);
     const dragListenersCleanupRef = useRef<(() => void) | null>(null);
+    const dragInstanceRef = useRef(0);
 
     const cleanupSidebarDrag = useCallback(() => {
         if (dragListenersCleanupRef.current) {
@@ -147,6 +149,10 @@ export const CoursePanel = memo(function CoursePanel({
         if (dragSettleTimeoutRef.current !== null) {
             window.clearTimeout(dragSettleTimeoutRef.current);
             dragSettleTimeoutRef.current = null;
+        }
+        if (dragClickResetTimeoutRef.current !== null) {
+            window.clearTimeout(dragClickResetTimeoutRef.current);
+            dragClickResetTimeoutRef.current = null;
         }
         if (sidebarDragStateRef.current?.active) {
             onHoverClass?.(null);
@@ -163,32 +169,44 @@ export const CoursePanel = memo(function CoursePanel({
                 cleanupSidebarDrag();
             }
         };
-        const handleWindowBlur = () => {
-            if (sidebarDragStateRef.current) cleanupSidebarDrag();
+        const handleWindowCancel = () => {
+            if (sidebarDragStateRef.current || dragSettleTimeoutRef.current !== null) {
+                cleanupSidebarDrag();
+            }
         };
         const handleVisibilityChange = () => {
-            if (document.hidden && sidebarDragStateRef.current) cleanupSidebarDrag();
+            if (document.hidden) handleWindowCancel();
         };
 
         window.addEventListener("keydown", handleKeyDown);
-        window.addEventListener("blur", handleWindowBlur);
+        window.addEventListener("blur", handleWindowCancel);
+        window.addEventListener("pagehide", handleWindowCancel);
+        window.addEventListener("contextmenu", handleWindowCancel);
         document.addEventListener("visibilitychange", handleVisibilityChange);
         return () => {
             window.removeEventListener("keydown", handleKeyDown);
-            window.removeEventListener("blur", handleWindowBlur);
+            window.removeEventListener("blur", handleWindowCancel);
+            window.removeEventListener("pagehide", handleWindowCancel);
+            window.removeEventListener("contextmenu", handleWindowCancel);
             document.removeEventListener("visibilitychange", handleVisibilityChange);
             cleanupSidebarDrag();
         };
     }, [cleanupSidebarDrag]);
 
+    // Cancel any active sidebar drag if plan, datasource, or tab changes
+    useEffect(() => {
+        cleanupSidebarDrag();
+    }, [plan.id, datasource.id, activeTab, cleanupSidebarDrag]);
+
     const handleCatalogPointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>, sub: Subject) => {
         if (e.button !== 0 || e.pointerType === "touch") return;
         const originRect = e.currentTarget.getBoundingClientRect();
 
-        if (dragSettleTimeoutRef.current !== null) {
-            window.clearTimeout(dragSettleTimeoutRef.current);
-            dragSettleTimeoutRef.current = null;
+        // Clear any active drag or leftover settle animation before starting a new drag
+        if (sidebarDragStateRef.current || dragSettleTimeoutRef.current !== null) {
+            cleanupSidebarDrag();
         }
+        dragInstanceRef.current += 1;
 
         sidebarDragStateRef.current = {
             subject: sub,
@@ -307,6 +325,12 @@ export const CoursePanel = memo(function CoursePanel({
             const st = sidebarDragStateRef.current;
             if (!st || moveEvent.pointerId !== st.pointerId) return;
 
+            // Cancel immediately if mouse button was released outside window and cursor re-entered
+            if (moveEvent.pointerType === "mouse" && (moveEvent.buttons & 1) === 0) {
+                cleanupSidebarDrag();
+                return;
+            }
+
             st.lastX = moveEvent.clientX;
             st.lastY = moveEvent.clientY;
 
@@ -366,15 +390,33 @@ export const CoursePanel = memo(function CoursePanel({
             const droppedGhostClassId = !cancelled ? st.hoveredGhostClassId : null;
             const droppedSubjectId = st.subject.subjectId;
             const alreadySelected = (plan.selectedSubjectIds ?? []).includes(droppedSubjectId);
+            const isFrozen = (plan.frozenSubjectIds ?? []).includes(droppedSubjectId);
 
             if (droppedGhostClassId) {
-                if (onSelectClass) {
+                if (isFrozen) {
+                    toast.error(language === "id" ? "Kelas terkunci" : "Course is locked", {
+                        description: language === "id" ? "Buka kunci dulu untuk mengganti kelas." : "Unlock it first to switch class section."
+                    });
+                } else if (onSelectClass) {
                     onSelectClass(droppedSubjectId, droppedGhostClassId);
                 } else {
                     setSelectedClassForSubject(plan.id, droppedSubjectId, droppedGhostClassId);
                 }
             } else if (droppedInGrid && !alreadySelected) {
                 toggleSubjectInPlan(plan.id, droppedSubjectId);
+            }
+
+            // Reset drag-click suppression on next tick so drops on the grid don't swallow the next sidebar click
+            if (dragClickResetTimeoutRef.current !== null) {
+                window.clearTimeout(dragClickResetTimeoutRef.current);
+            }
+            if (cancelled) {
+                didSidebarDragRef.current = false;
+            } else {
+                dragClickResetTimeoutRef.current = window.setTimeout(() => {
+                    dragClickResetTimeoutRef.current = null;
+                    didSidebarDragRef.current = false;
+                }, 0);
             }
 
             onHoverClass?.(null);
@@ -405,18 +447,25 @@ export const CoursePanel = memo(function CoursePanel({
 
         const handlePointerUp = (upEvent: PointerEvent) => finishGesture(upEvent, false);
         const handlePointerCancel = (cancelEvent: PointerEvent) => finishGesture(cancelEvent, true);
+        const handleLayoutShift = () => {
+            if (sidebarDragStateRef.current?.active) refreshDragRects();
+        };
 
         const removeListeners = () => {
             window.removeEventListener("pointermove", handlePointerMove);
             window.removeEventListener("pointerup", handlePointerUp);
             window.removeEventListener("pointercancel", handlePointerCancel);
+            window.removeEventListener("resize", handleLayoutShift);
+            window.removeEventListener("scroll", handleLayoutShift, true);
         };
         dragListenersCleanupRef.current = removeListeners;
 
         window.addEventListener("pointermove", handlePointerMove);
         window.addEventListener("pointerup", handlePointerUp);
         window.addEventListener("pointercancel", handlePointerCancel);
-    }, [plan.id, plan.selectedSubjectIds, onSelectClass, setSelectedClassForSubject, toggleSubjectInPlan, onHoverClass, onHoverSubject]);
+        window.addEventListener("resize", handleLayoutShift);
+        window.addEventListener("scroll", handleLayoutShift, true);
+    }, [plan.id, plan.selectedSubjectIds, plan.frozenSubjectIds, language, onSelectClass, setSelectedClassForSubject, toggleSubjectInPlan, onHoverClass, onHoverSubject, cleanupSidebarDrag]);
 
     return (
         <div className="w-full h-full flex flex-col bg-white/95 dark:bg-[#141418] px-6 py-6 select-none overflow-hidden">
@@ -588,6 +637,7 @@ export const CoursePanel = memo(function CoursePanel({
                                                             const prevSelected = [...(plan.selectedSubjectIds ?? [])];
                                                             const prevMapping = { ...(plan.selectedClassBySubjectId ?? {}) };
                                                             const prevFrozen = [...(plan.frozenSubjectIds ?? [])];
+                                                            onHoverSubject?.(null);
                                                             removeSubjectFromPlan(plan.id, sub.subjectId);
                                                             toast.info(language === "id" ? `Menghapus ${sub.name}` : `Removed ${sub.name}`, {
                                                                 action: {
@@ -824,6 +874,7 @@ export const CoursePanel = memo(function CoursePanel({
 
                     return (
                         <div
+                            key={dragInstanceRef.current}
                             ref={floatingDragCardRef}
                             style={{
                                 position: "fixed",

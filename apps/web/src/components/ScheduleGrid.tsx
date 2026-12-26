@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Meeting, Subject, useAppStore } from "@/lib/store";
+import { toast } from "sonner";
 import { getSubjectColor } from "@/lib/colors";
 import { checkClassConflict } from "@krs/engine";
 import { formatDay, Language } from "@/lib/i18n";
@@ -32,7 +33,7 @@ const DayHeaders = memo(function DayHeaders({ compact, language, days }: { compa
         <div className="flex bg-[#fafaf9] dark:bg-[#141418] shrink-0 z-20 border-b border-[#e6e6e3] dark:border-[#1e1e24] sticky top-0">
             <div
                 className={cn(
-                    "w-14 border-r border-[#e6e6e3] dark:border-[#1e1e24] flex items-center justify-center p-2 bg-neutral-50/60 dark:bg-[#141418] sticky left-0 z-20",
+                    "w-14 border-r border-[#e6e6e3] dark:border-[#1e1e24] flex items-center justify-center p-2 bg-neutral-50/60 dark:bg-[#141418] sticky left-0 z-[60]",
                     compact && "w-12"
                 )}
             >
@@ -83,7 +84,7 @@ const TimeColumn = memo(function TimeColumn({ compact, rowHeight, slots }: { com
     return (
         <div
             className={cn(
-                "w-14 border-r border-[#e6e6e3] dark:border-[#1e1e24] shrink-0 h-full transition-colors sticky left-0 z-40 bg-white/95 dark:bg-[#141418]/95 backdrop-blur-md",
+                "w-14 border-r border-[#e6e6e3] dark:border-[#1e1e24] shrink-0 h-full transition-colors sticky left-0 z-[55] bg-white/95 dark:bg-[#141418]/95 backdrop-blur-md",
                 compact && "w-12"
             )}
             style={{ paddingTop: `${TOP_OFFSET}px` }}
@@ -159,6 +160,7 @@ interface PointerDragState {
     clientY: number;
     isMoved: boolean;
     isDragging: boolean;
+    wasFocusedOnDown: boolean;
     targetElem: HTMLElement | null;
 }
 
@@ -203,11 +205,14 @@ export const ScheduleGrid = memo(function ScheduleGrid({
     const [rowHeight, setRowHeight] = useState(compact ? 56 : 74);
     const [internalFocusedSubjectId, setInternalFocusedSubjectId] = useState<string | null>(null);
     const focusedSubjectId = propFocusedSubjectId !== undefined ? propFocusedSubjectId : internalFocusedSubjectId;
+    const focusedSubjectIdRef = useRef<string | null>(focusedSubjectId);
+    focusedSubjectIdRef.current = focusedSubjectId;
     const setFocusedSubjectId = useCallback((idOrUpdater: string | null | ((prev: string | null) => string | null)) => {
-        const nextId = typeof idOrUpdater === "function" ? idOrUpdater(focusedSubjectId) : idOrUpdater;
+        const nextId = typeof idOrUpdater === "function" ? idOrUpdater(focusedSubjectIdRef.current) : idOrUpdater;
+        focusedSubjectIdRef.current = nextId;
         setInternalFocusedSubjectId(nextId);
         onFocusSubject?.(nextId);
-    }, [focusedSubjectId, onFocusSubject]);
+    }, [onFocusSubject]);
     const [isDragging, setIsDragging] = useState(false);
     const [hoveredGhostClassId, setHoveredGhostClassId] = useState<string | null>(null);
     const [isOverRemoveZone, setIsOverRemoveZone] = useState(false);
@@ -227,13 +232,30 @@ export const ScheduleGrid = memo(function ScheduleGrid({
     const removeCardTimeoutRef = useRef<number | null>(null);
     const removeOverlayTimeoutRef = useRef<number | null>(null);
     const justDroppedTimeoutRef = useRef<number | null>(null);
+    const dragListenersCleanupRef = useRef<(() => void) | null>(null);
+    const suppressNextGridClickRef = useRef(false);
+    const isDraggingRef = useRef(false);
+    isDraggingRef.current = isDragging;
+    const frozenSubjectIdsRef = useRef(frozenSubjectIds);
+    frozenSubjectIdsRef.current = frozenSubjectIds;
+    const onSelectClassRef = useRef(onSelectClass);
+    onSelectClassRef.current = onSelectClass;
+    const onRemoveSubjectRef = useRef(onRemoveSubject);
+    onRemoveSubjectRef.current = onRemoveSubject;
+    const onDragRemoveDropRef = useRef(onDragRemoveDrop);
+    onDragRemoveDropRef.current = onDragRemoveDrop;
+    const onBlockClickRef = useRef(onBlockClick);
+    onBlockClickRef.current = onBlockClick;
+    const onDragRemoveHoverChangeRef = useRef(onDragRemoveHoverChange);
+    onDragRemoveHoverChangeRef.current = onDragRemoveHoverChange;
+    const prevSignatureRef = useRef<string | null>(null);
 
     const updateRemoveHover = useCallback((next: boolean) => {
         if (isRemoveZoneRef.current === next) return;
         isRemoveZoneRef.current = next;
         setIsOverRemoveZone(next);
-        onDragRemoveHoverChange?.(next);
-    }, [onDragRemoveHoverChange]);
+        onDragRemoveHoverChangeRef.current?.(next);
+    }, []);
 
     const clearDragTimeouts = useCallback(() => {
         if (springTimeoutRef.current !== null) {
@@ -254,7 +276,11 @@ export const ScheduleGrid = memo(function ScheduleGrid({
         }
     }, []);
 
-    const cancelActiveDrag = useCallback(() => {
+    const cancelActiveDrag = useCallback((clearFocus = false) => {
+        if (dragListenersCleanupRef.current) {
+            dragListenersCleanupRef.current();
+            dragListenersCleanupRef.current = null;
+        }
         if (rafIdRef.current !== null) {
             cancelAnimationFrame(rafIdRef.current);
             rafIdRef.current = null;
@@ -262,6 +288,7 @@ export const ScheduleGrid = memo(function ScheduleGrid({
         clearDragTimeouts();
 
         const state = pointerDragRef.current;
+        const wasDraggingVisual = Boolean(state?.isDragging || isDraggingRef.current);
         if (state) {
             try {
                 state.targetElem?.releasePointerCapture(state.pointerId);
@@ -276,52 +303,62 @@ export const ScheduleGrid = memo(function ScheduleGrid({
         cachedGhostRectsRef.current = [];
         cachedLeftPanelRightRef.current = null;
         hoveredGhostRef.current = null;
+        suppressNextGridClickRef.current = false;
         setFloatingCard(null);
         setIsSpringingBack(false);
         setIsDragging(false);
         setHoveredGhostClassId(null);
         updateRemoveHover(false);
         setActiveDraggingCard(null);
-    }, [clearDragTimeouts, updateRemoveHover]);
+        if (clearFocus && wasDraggingVisual) {
+            setFocusedSubjectId(null);
+        }
+    }, [clearDragTimeouts, updateRemoveHover, setFocusedSubjectId]);
 
     useEffect(() => {
         return () => {
+            if (dragListenersCleanupRef.current) {
+                dragListenersCleanupRef.current();
+                dragListenersCleanupRef.current = null;
+            }
             if (rafIdRef.current !== null) {
                 cancelAnimationFrame(rafIdRef.current);
+                rafIdRef.current = null;
             }
             clearDragTimeouts();
+            if (pointerDragRef.current) {
+                try {
+                    pointerDragRef.current.targetElem?.releasePointerCapture(pointerDragRef.current.pointerId);
+                } catch {}
+                pointerDragRef.current = null;
+            }
+            if (isRemoveZoneRef.current) {
+                isRemoveZoneRef.current = false;
+                onDragRemoveHoverChangeRef.current?.(false);
+            }
         };
     }, [clearDragTimeouts]);
 
-    // Always cancel stuck drag on Alt+Tab, window blur, tab switch, or context menu
+    // Always cancel stuck drag on Alt+Tab, window blur, tab switch, pagehide, or context menu
     useEffect(() => {
-        const handleWindowBlur = () => {
-            if (pointerDragRef.current) cancelActiveDrag();
+        const handleWindowCancel = () => {
+            if (pointerDragRef.current || isDraggingRef.current || isRemoveZoneRef.current || springTimeoutRef.current !== null || removeCardTimeoutRef.current !== null || removeOverlayTimeoutRef.current !== null) {
+                cancelActiveDrag(true);
+            }
         };
         const handleVisibilityChange = () => {
-            if (document.hidden && pointerDragRef.current) cancelActiveDrag();
-        };
-        const handleContextMenu = () => {
-            if (pointerDragRef.current) cancelActiveDrag();
-        };
-        const handleGlobalPointerUp = () => {
-            if (pointerDragRef.current && springTimeoutRef.current === null) cancelActiveDrag();
-        };
-        const handleGlobalPointerCancel = () => {
-            if (pointerDragRef.current && springTimeoutRef.current === null) cancelActiveDrag();
+            if (document.hidden) handleWindowCancel();
         };
 
-        window.addEventListener("blur", handleWindowBlur);
+        window.addEventListener("blur", handleWindowCancel);
+        window.addEventListener("pagehide", handleWindowCancel);
         document.addEventListener("visibilitychange", handleVisibilityChange);
-        window.addEventListener("contextmenu", handleContextMenu);
-        window.addEventListener("pointerup", handleGlobalPointerUp);
-        window.addEventListener("pointercancel", handleGlobalPointerCancel);
+        window.addEventListener("contextmenu", handleWindowCancel);
         return () => {
-            window.removeEventListener("blur", handleWindowBlur);
+            window.removeEventListener("blur", handleWindowCancel);
+            window.removeEventListener("pagehide", handleWindowCancel);
             document.removeEventListener("visibilitychange", handleVisibilityChange);
-            window.removeEventListener("contextmenu", handleContextMenu);
-            window.removeEventListener("pointerup", handleGlobalPointerUp);
-            window.removeEventListener("pointercancel", handleGlobalPointerCancel);
+            window.removeEventListener("contextmenu", handleWindowCancel);
         };
     }, [cancelActiveDrag]);
 
@@ -401,13 +438,18 @@ export const ScheduleGrid = memo(function ScheduleGrid({
 
     const totalHeight = TOP_OFFSET + (slots.length / 2) * rowHeight + 28;
 
-    // Trigger grid pulse and clear optimistic picks when selectedClasses change (e.g. Shuffle)
+    // Trigger grid pulse and clear optimistic picks only when selectedClasses actually change (e.g. Shuffle)
     const signature = selectedClasses.map((c) => c?.classId || "").join(",");
     useEffect(() => {
+        if (prevSignatureRef.current === signature) return;
+        prevSignatureRef.current = signature;
         setPulse((p) => p + 1);
         setDroppedOptimisticPicks({});
         setJustDroppedSubjectId(null);
-    }, [signature]);
+        if (pointerDragRef.current) {
+            cancelActiveDrag();
+        }
+    }, [signature, cancelActiveDrag]);
 
     // Precompute conflict names lookup once per selectedClasses change (O(N^2) once, not inside card render loops)
     const conflictNamesByClassId = useMemo(() => {
@@ -451,11 +493,9 @@ export const ScheduleGrid = memo(function ScheduleGrid({
         const dayIndex = DAYS.indexOf(meeting.day);
         if (dayIndex === -1) return null;
 
-        const [startH, startM] = meeting.start.split(":").map(Number);
-        const [endH, endM] = meeting.end.split(":").map(Number);
-
-        const startInMinutes = startH * 60 + startM;
-        const endInMinutes = endH * 60 + endM;
+        const startInMinutes = parseTimeToMinutes(meeting.start);
+        const endInMinutes = parseTimeToMinutes(meeting.end);
+        if (startInMinutes === null || endInMinutes === null || endInMinutes <= startInMinutes) return null;
 
         const top = TOP_OFFSET + ((startInMinutes - gridStartMinutes) / 60) * rowHeight;
         const height = ((endInMinutes - startInMinutes) / 60) * rowHeight;
@@ -484,11 +524,13 @@ export const ScheduleGrid = memo(function ScheduleGrid({
         return hasSaturdaySelected || hasSaturdayGhost ? DAYS : DAYS.slice(0, 5);
     }, [selectedClasses, activeGhostSubject]);
 
-    // Currently assigned classId for ghost subject
+    // Currently assigned classId for ghost subject (includes optimistic drop)
     const currentActiveClassId = useMemo(() => {
         if (!activeGhostSubjectId) return null;
-        return selectedClasses.find((c) => c.subjectId === activeGhostSubjectId)?.classId || null;
-    }, [activeGhostSubjectId, selectedClasses]);
+        return droppedOptimisticPicks[activeGhostSubjectId]
+            || selectedClasses.find((c) => c.subjectId === activeGhostSubjectId)?.classId
+            || null;
+    }, [activeGhostSubjectId, selectedClasses, droppedOptimisticPicks]);
 
     // Available alternative sections for ghost subject
     const ghostSections = useMemo(() => {
@@ -593,10 +635,9 @@ export const ScheduleGrid = memo(function ScheduleGrid({
                 const pos = getPosition(m);
                 if (!pos) return;
 
-                const [startH, startM] = m.start.split(":").map(Number);
-                const [endH, endM] = m.end.split(":").map(Number);
-                const startMin = startH * 60 + startM;
-                const endMin = endH * 60 + endM;
+                const startMin = parseTimeToMinutes(m.start);
+                const endMin = parseTimeToMinutes(m.end);
+                if (startMin === null || endMin === null || endMin <= startMin) return;
                 const durationMin = endMin - startMin;
 
                 const key = `${cls.subjectId}-${mIdx}`;
@@ -775,7 +816,38 @@ export const ScheduleGrid = memo(function ScheduleGrid({
         return list;
     }, [selectedClasses, allSubjects, droppedOptimisticPicks]);
 
-    // Pointer drag handlers for moving cards between class slots
+    const refreshDragHitRects = useCallback(() => {
+        const leftPanelRect = document.getElementById("tour-course-panel")?.getBoundingClientRect();
+        cachedLeftPanelRightRef.current =
+            onRemoveSubjectRef.current && leftPanelRect && leftPanelRect.width > 0
+                ? leftPanelRect.right
+                : null;
+
+        const ghostNodes = gridRef.current?.querySelectorAll("[data-ghost-class-id]") || [];
+        cachedGhostRectsRef.current = Array.from(ghostNodes).map((el) => {
+            const r = el.getBoundingClientRect();
+            return {
+                classId: el.getAttribute("data-ghost-class-id") || "",
+                left: r.left,
+                right: r.right,
+                top: r.top,
+                bottom: r.bottom,
+            };
+        }).filter((g) => g.classId);
+    }, []);
+
+    const attemptSelectClass = useCallback((subjectId: string, classId: string) => {
+        if (frozenSubjectIdsRef.current.includes(subjectId)) {
+            toast.error(language === "id" ? "Kelas terkunci" : "Course is locked", {
+                description: language === "id" ? "Buka kunci dulu untuk mengganti kelas." : "Unlock it first to switch class section."
+            });
+            return false;
+        }
+        onSelectClassRef.current?.(subjectId, classId);
+        return true;
+    }, [language]);
+
+    // Pointer drag handlers for moving cards between class slots (window-scoped once started)
     const handlePointerDown = (
         e: React.PointerEvent<HTMLDivElement>,
         cls: any,
@@ -783,16 +855,14 @@ export const ScheduleGrid = memo(function ScheduleGrid({
     ) => {
         if (e.button !== 0) return;
 
-        // Clean up any leftover spring-back or remove animation before starting a new drag
-        if (springTimeoutRef.current !== null) {
-            window.clearTimeout(springTimeoutRef.current);
-            springTimeoutRef.current = null;
-            setIsSpringingBack(false);
-            setFloatingCard(null);
+        // Clean up any previous drag or leftover animation before starting a new drag
+        if (pointerDragRef.current || springTimeoutRef.current !== null || removeCardTimeoutRef.current !== null || removeOverlayTimeoutRef.current !== null) {
+            cancelActiveDrag();
         }
 
-        const isFrozen = frozenSubjectIds.includes(cls.subjectId);
+        const isFrozen = frozenSubjectIdsRef.current.includes(cls.subjectId);
         const target = e.currentTarget;
+        const wasFocusedOnDown = focusedSubjectIdRef.current === cls.subjectId;
 
         try {
             target.setPointerCapture(e.pointerId);
@@ -816,6 +886,7 @@ export const ScheduleGrid = memo(function ScheduleGrid({
             clientY: e.clientY,
             isMoved: false,
             isDragging: false,
+            wasFocusedOnDown,
             targetElem: target
         };
 
@@ -827,231 +898,247 @@ export const ScheduleGrid = memo(function ScheduleGrid({
             });
         }
 
-        if (focusedSubjectId !== cls.subjectId) {
-            setFocusedSubjectId(cls.subjectId);
-        }
-    };
+        const onWindowPointerMove = (moveEvent: PointerEvent) => {
+            const state = pointerDragRef.current;
+            if (!state || moveEvent.pointerId !== state.pointerId) return;
 
-    const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-        const state = pointerDragRef.current;
-        if (!state || state.targetElem !== e.currentTarget) return;
+            // Cancel immediately if mouse button was released outside window and cursor re-entered
+            if (moveEvent.pointerType === "mouse" && (moveEvent.buttons & 1) === 0) {
+                cancelActiveDrag(true);
+                return;
+            }
 
-        // If primary mouse button was released outside window and cursor re-entered, cancel immediately
-        if (e.pointerType === "mouse" && (e.buttons & 1) === 0) {
-            cancelActiveDrag();
-            return;
-        }
+            const dx = moveEvent.clientX - state.startX;
+            const dy = moveEvent.clientY - state.startY;
 
-        const dx = e.clientX - state.startX;
-        const dy = e.clientY - state.startY;
+            if (!state.isMoved && Math.hypot(dx, dy) > 4) {
+                if (frozenSubjectIdsRef.current.includes(state.subjectId)) return;
 
-        if (!state.isMoved && Math.hypot(dx, dy) > 4) {
-            const isFrozen = frozenSubjectIds.includes(state.subjectId);
-            if (!isFrozen) {
                 state.isMoved = true;
                 state.isDragging = true;
+                isDraggingRef.current = true;
                 setIsDragging(true);
+                setFocusedSubjectId(state.subjectId);
 
-                // Cache hit-test rects now and refresh once after React commits newly mounted ghost slots
-                const leftPanelRect = document.getElementById("tour-course-panel")?.getBoundingClientRect();
-                cachedLeftPanelRightRef.current =
-                    onRemoveSubject && leftPanelRect && leftPanelRect.width > 0
-                        ? leftPanelRect.right
-                        : null;
-
-                const refreshGhostRects = () => {
-                    const ghostNodes = gridRef.current?.querySelectorAll("[data-ghost-class-id]") || [];
-                    cachedGhostRectsRef.current = Array.from(ghostNodes).map((el) => {
-                        const r = el.getBoundingClientRect();
-                        return {
-                            classId: el.getAttribute("data-ghost-class-id") || "",
-                            left: r.left,
-                            right: r.right,
-                            top: r.top,
-                            bottom: r.bottom,
-                        };
-                    }).filter((g) => g.classId);
-                };
-                refreshGhostRects();
+                refreshDragHitRects();
                 requestAnimationFrame(() => {
-                    if (pointerDragRef.current?.isMoved) refreshGhostRects();
+                    if (pointerDragRef.current?.isMoved) refreshDragHitRects();
                 });
 
-                const rect = state.targetElem.getBoundingClientRect();
-                setFloatingCard({
-                    subjectName: state.subjectName,
-                    className: state.className,
-                    timeText: state.timeText,
-                    room: state.room,
-                    left: rect.left,
-                    top: rect.top,
-                    width: rect.width,
-                    height: rect.height,
-                    initialDx: dx,
-                    initialDy: dy,
-                    removing: false,
-                });
-            }
-        }
-
-        if (state.isMoved) {
-            state.currentDx = dx;
-            state.currentDy = dy;
-            state.clientX = e.clientX;
-            state.clientY = e.clientY;
-
-            if (rafIdRef.current === null) {
-                rafIdRef.current = requestAnimationFrame(() => {
-                    rafIdRef.current = null;
-                    const curState = pointerDragRef.current;
-                    if (!curState || !curState.isMoved) return;
-
-                    if (floatingCardRef.current) {
-                        floatingCardRef.current.style.transform = `translate3d(${curState.currentDx}px, ${curState.currentDy}px, 0) scale(1.02)`;
-                        floatingCardRef.current.style.transition = "none";
-                    }
-
-                    const leftRight = cachedLeftPanelRightRef.current;
-                    const overRemove = Boolean(leftRight !== null && curState.clientX <= leftRight);
-                    updateRemoveHover(overRemove);
-
-                    if (overRemove) {
-                        if (hoveredGhostRef.current !== null) {
-                            hoveredGhostRef.current = null;
-                            setHoveredGhostClassId(null);
-                        }
-                    } else {
-                        const cx = curState.clientX;
-                        const cy = curState.clientY;
-                        const hit = cachedGhostRectsRef.current.find(
-                            (g) => cx >= g.left && cx <= g.right && cy >= g.top && cy <= g.bottom
-                        );
-                        const targetClassId = hit?.classId || null;
-                        if (targetClassId !== hoveredGhostRef.current) {
-                            hoveredGhostRef.current = targetClassId;
-                            setHoveredGhostClassId(targetClassId);
-                        }
-                    }
-                });
-            }
-        }
-    };
-
-    const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-        const state = pointerDragRef.current;
-        if (!state || e.pointerId !== state.pointerId) return;
-        e.stopPropagation();
-
-        if (rafIdRef.current !== null) {
-            cancelAnimationFrame(rafIdRef.current);
-            rafIdRef.current = null;
-        }
-
-        try {
-            state.targetElem?.releasePointerCapture(e.pointerId);
-        } catch {}
-
-        if (state.isMoved) {
-            const targetClassId = hoveredGhostRef.current;
-            if (isRemoveZoneRef.current && onRemoveSubject) {
-                const droppedSubId = state.subjectId;
-                const dropDx = state.currentDx;
-                const dropDy = state.currentDy;
-                const leftPanelRect = document.getElementById("tour-course-panel")?.getBoundingClientRect();
-                const cardRect = floatingCardRef.current?.getBoundingClientRect();
-
-                // Fly card into the center of the left-panel trash target
-                const binDx = leftPanelRect && cardRect
-                    ? dropDx + (leftPanelRect.left + leftPanelRect.width / 2 - (cardRect.left + cardRect.width / 2))
-                    : dropDx - 40;
-                const binDy = leftPanelRect && cardRect
-                    ? dropDy + (leftPanelRect.top + leftPanelRect.height / 2 - (cardRect.top + cardRect.height / 2))
-                    : dropDy;
-
-                setFloatingCard((prev) =>
-                    prev ? { ...prev, initialDx: dropDx, initialDy: dropDy, removing: true } : null
-                );
-
-                requestAnimationFrame(() => {
-                    if (floatingCardRef.current) {
-                        floatingCardRef.current.style.transition =
-                            "transform 240ms cubic-bezier(0.32, 0, 0.2, 1), opacity 180ms ease-in 60ms";
-                        floatingCardRef.current.style.transform =
-                            `translate3d(${binDx}px, ${binDy}px, 0) scale(0.16)`;
-                        floatingCardRef.current.style.opacity = "0";
-                    }
-                });
-
-                onRemoveSubject(droppedSubId);
-                onDragRemoveDrop?.();
-                setFocusedSubjectId(null);
-                setIsDragging(false);
-                hoveredGhostRef.current = null;
-                setHoveredGhostClassId(null);
-                setActiveDraggingCard(null);
-                pointerDragRef.current = null;
-
-                removeCardTimeoutRef.current = window.setTimeout(() => {
-                    removeCardTimeoutRef.current = null;
-                    setFloatingCard((prev) => (prev?.removing ? null : prev));
-                }, 240);
-
-                removeOverlayTimeoutRef.current = window.setTimeout(() => {
-                    removeOverlayTimeoutRef.current = null;
-                    updateRemoveHover(false);
-                }, 360);
-            } else if (targetClassId) {
-                const droppedSubId = state.subjectId;
-
-                setFloatingCard(null);
-                setJustDroppedSubjectId(droppedSubId);
-                setDroppedOptimisticPicks((prev) => ({ ...prev, [droppedSubId]: targetClassId }));
-                onSelectClass?.(droppedSubId, targetClassId);
-                setFocusedSubjectId(null);
-                setIsDragging(false);
-                hoveredGhostRef.current = null;
-                setHoveredGhostClassId(null);
-                updateRemoveHover(false);
-                setActiveDraggingCard(null);
-                pointerDragRef.current = null;
-
-                justDroppedTimeoutRef.current = window.setTimeout(() => {
-                    justDroppedTimeoutRef.current = null;
-                    setJustDroppedSubjectId((prev) => (prev === droppedSubId ? null : prev));
-                }, 300);
-            } else {
-                updateRemoveHover(false);
-                setIsSpringingBack(true);
-                if (floatingCardRef.current) {
-                    floatingCardRef.current.style.transition = "transform 200ms ease-out";
-                    floatingCardRef.current.style.transform = "translate3d(0, 0, 0) scale(1)";
+                const rect = state.targetElem?.getBoundingClientRect();
+                if (rect) {
+                    setFloatingCard({
+                        subjectName: state.subjectName,
+                        className: state.className,
+                        timeText: state.timeText,
+                        room: state.room,
+                        left: rect.left,
+                        top: rect.top,
+                        width: rect.width,
+                        height: rect.height,
+                        initialDx: dx,
+                        initialDy: dy,
+                        removing: false,
+                    });
                 }
-                springTimeoutRef.current = window.setTimeout(() => {
-                    springTimeoutRef.current = null;
-                    setFloatingCard(null);
-                    setIsSpringingBack(false);
+            }
+
+            if (state.isMoved) {
+                state.currentDx = dx;
+                state.currentDy = dy;
+                state.clientX = moveEvent.clientX;
+                state.clientY = moveEvent.clientY;
+
+                if (rafIdRef.current === null) {
+                    rafIdRef.current = requestAnimationFrame(() => {
+                        rafIdRef.current = null;
+                        const curState = pointerDragRef.current;
+                        if (!curState || !curState.isMoved) return;
+
+                        if (floatingCardRef.current) {
+                            floatingCardRef.current.style.transform = `translate3d(${curState.currentDx}px, ${curState.currentDy}px, 0) scale(1.02)`;
+                            floatingCardRef.current.style.transition = "none";
+                        }
+
+                        const leftRight = cachedLeftPanelRightRef.current;
+                        const overRemove = Boolean(leftRight !== null && curState.clientX <= leftRight);
+                        updateRemoveHover(overRemove);
+
+                        if (overRemove) {
+                            if (hoveredGhostRef.current !== null) {
+                                hoveredGhostRef.current = null;
+                                setHoveredGhostClassId(null);
+                            }
+                        } else {
+                            const cx = curState.clientX;
+                            const cy = curState.clientY;
+                            const hit = cachedGhostRectsRef.current.find(
+                                (g) => cx >= g.left && cx <= g.right && cy >= g.top && cy <= g.bottom
+                            );
+                            const targetClassId = hit?.classId || null;
+                            if (targetClassId !== hoveredGhostRef.current) {
+                                hoveredGhostRef.current = targetClassId;
+                                setHoveredGhostClassId(targetClassId);
+                            }
+                        }
+                    });
+                }
+            }
+        };
+
+        const cleanupListeners = () => {
+            window.removeEventListener("pointermove", onWindowPointerMove);
+            window.removeEventListener("pointerup", onWindowPointerUp);
+            window.removeEventListener("pointercancel", onWindowPointerCancel);
+            window.removeEventListener("resize", onLayoutShift);
+            window.removeEventListener("scroll", onLayoutShift, true);
+            target.removeEventListener("lostpointercapture", onLostCapture);
+        };
+
+        const onLayoutShift = () => {
+            if (pointerDragRef.current?.isMoved) {
+                refreshDragHitRects();
+            }
+        };
+
+        const onLostCapture = () => {
+            if (pointerDragRef.current && pointerDragRef.current.pointerId === e.pointerId) {
+                cancelActiveDrag(true);
+            }
+        };
+
+        const onWindowPointerCancel = (cancelEvent: PointerEvent) => {
+            const state = pointerDragRef.current;
+            if (!state || cancelEvent.pointerId !== state.pointerId) return;
+            cancelActiveDrag(true);
+        };
+
+        const onWindowPointerUp = (upEvent: PointerEvent) => {
+            const state = pointerDragRef.current;
+            if (!state || upEvent.pointerId !== state.pointerId) return;
+
+            cleanupListeners();
+            dragListenersCleanupRef.current = null;
+
+            if (rafIdRef.current !== null) {
+                cancelAnimationFrame(rafIdRef.current);
+                rafIdRef.current = null;
+            }
+
+            try {
+                state.targetElem?.releasePointerCapture(upEvent.pointerId);
+            } catch {}
+
+            if (state.isMoved) {
+                suppressNextGridClickRef.current = true;
+                window.setTimeout(() => {
+                    suppressNextGridClickRef.current = false;
+                }, 0);
+
+                const targetClassId = hoveredGhostRef.current;
+                if (isRemoveZoneRef.current && onRemoveSubjectRef.current) {
+                    const droppedSubId = state.subjectId;
+                    const dropDx = state.currentDx;
+                    const dropDy = state.currentDy;
+                    const leftPanelRect = document.getElementById("tour-course-panel")?.getBoundingClientRect();
+                    const cardRect = floatingCardRef.current?.getBoundingClientRect();
+
+                    const binDx = leftPanelRect && cardRect
+                        ? dropDx + (leftPanelRect.left + leftPanelRect.width / 2 - (cardRect.left + cardRect.width / 2))
+                        : dropDx - 40;
+                    const binDy = leftPanelRect && cardRect
+                        ? dropDy + (leftPanelRect.top + leftPanelRect.height / 2 - (cardRect.top + cardRect.height / 2))
+                        : dropDy;
+
+                    setFloatingCard((prev) =>
+                        prev ? { ...prev, initialDx: dropDx, initialDy: dropDy, removing: true } : null
+                    );
+
+                    requestAnimationFrame(() => {
+                        if (floatingCardRef.current) {
+                            floatingCardRef.current.style.transition =
+                                "transform 240ms cubic-bezier(0.32, 0, 0.2, 1), opacity 180ms ease-in 60ms";
+                            floatingCardRef.current.style.transform =
+                                `translate3d(${binDx}px, ${binDy}px, 0) scale(0.16)`;
+                            floatingCardRef.current.style.opacity = "0";
+                        }
+                    });
+
+                    onRemoveSubjectRef.current(droppedSubId);
+                    onDragRemoveDropRef.current?.();
+                    setFocusedSubjectId(null);
                     setIsDragging(false);
                     hoveredGhostRef.current = null;
                     setHoveredGhostClassId(null);
                     setActiveDraggingCard(null);
                     pointerDragRef.current = null;
-                }, 200);
-            }
-        } else {
-            if (state.targetElem) {
-                state.targetElem.style.transform = "";
-                state.targetElem.style.transition = "";
-            }
-            setFocusedSubjectId((prev) => (prev === state.subjectId ? null : state.subjectId));
-            onBlockClick?.(state.subjectId);
-            setIsDragging(false);
-            setActiveDraggingCard(null);
-            pointerDragRef.current = null;
-        }
-    };
 
-    const handlePointerCancel = () => {
-        cancelActiveDrag();
+                    removeCardTimeoutRef.current = window.setTimeout(() => {
+                        removeCardTimeoutRef.current = null;
+                        setFloatingCard((prev) => (prev?.removing ? null : prev));
+                    }, 240);
+
+                    removeOverlayTimeoutRef.current = window.setTimeout(() => {
+                        removeOverlayTimeoutRef.current = null;
+                        updateRemoveHover(false);
+                    }, 360);
+                } else if (targetClassId) {
+                    const droppedSubId = state.subjectId;
+
+                    setFloatingCard(null);
+                    setJustDroppedSubjectId(droppedSubId);
+                    setDroppedOptimisticPicks((prev) => ({ ...prev, [droppedSubId]: targetClassId }));
+                    onSelectClassRef.current?.(droppedSubId, targetClassId);
+                    setFocusedSubjectId(null);
+                    setIsDragging(false);
+                    hoveredGhostRef.current = null;
+                    setHoveredGhostClassId(null);
+                    updateRemoveHover(false);
+                    setActiveDraggingCard(null);
+                    pointerDragRef.current = null;
+
+                    justDroppedTimeoutRef.current = window.setTimeout(() => {
+                        justDroppedTimeoutRef.current = null;
+                        setJustDroppedSubjectId((prev) => (prev === droppedSubId ? null : prev));
+                    }, 300);
+                } else {
+                    updateRemoveHover(false);
+                    setIsSpringingBack(true);
+                    if (floatingCardRef.current) {
+                        floatingCardRef.current.style.transition = "transform 200ms ease-out";
+                        floatingCardRef.current.style.transform = "translate3d(0, 0, 0) scale(1)";
+                    }
+                    springTimeoutRef.current = window.setTimeout(() => {
+                        springTimeoutRef.current = null;
+                        setFloatingCard(null);
+                        setIsSpringingBack(false);
+                        setIsDragging(false);
+                        hoveredGhostRef.current = null;
+                        setHoveredGhostClassId(null);
+                        setActiveDraggingCard(null);
+                        pointerDragRef.current = null;
+                    }, 200);
+                }
+            } else {
+                if (state.targetElem) {
+                    state.targetElem.style.transform = "";
+                    state.targetElem.style.transition = "";
+                }
+                setFocusedSubjectId(state.wasFocusedOnDown ? null : state.subjectId);
+                onBlockClickRef.current?.(state.subjectId);
+                setIsDragging(false);
+                setActiveDraggingCard(null);
+                pointerDragRef.current = null;
+            }
+        };
+
+        dragListenersCleanupRef.current = cleanupListeners;
+        window.addEventListener("pointermove", onWindowPointerMove);
+        window.addEventListener("pointerup", onWindowPointerUp);
+        window.addEventListener("pointercancel", onWindowPointerCancel);
+        window.addEventListener("resize", onLayoutShift);
+        window.addEventListener("scroll", onLayoutShift, true);
+        target.addEventListener("lostpointercapture", onLostCapture);
     };
 
     return (
@@ -1059,7 +1146,7 @@ export const ScheduleGrid = memo(function ScheduleGrid({
             id="tour-schedule-board"
             ref={gridRef}
             onClick={() => {
-                if (!isDragging) {
+                if (!isDragging && !suppressNextGridClickRef.current) {
                     setFocusedSubjectId(null);
                 }
             }}
@@ -1121,9 +1208,9 @@ export const ScheduleGrid = memo(function ScheduleGrid({
                                                             const pos = getPosition(m);
                                                             if (!pos) return null;
 
-                                                            const [startH, startM] = m.start.split(":").map(Number);
-                                                            const [endH, endM] = m.end.split(":").map(Number);
-                                                            const ghostDurationMin = (endH * 60 + endM) - (startH * 60 + startM);
+                                                            const startMin = parseTimeToMinutes(m.start);
+                                                            const endMin = parseTimeToMinutes(m.end);
+                                                            const ghostDurationMin = (startMin !== null && endMin !== null) ? endMin - startMin : 90;
                                                             const isGhostCompact = ghostDurationMin <= 75;
 
                                                             return (
@@ -1136,25 +1223,27 @@ export const ScheduleGrid = memo(function ScheduleGrid({
                                                                     aria-label={`Switch ${activeGhostSubject.name} to section ${sec.className}, ${m.day} ${m.start}-${m.end}${conflictInfo.hasConflict ? `, clashes with ${conflictInfo.clashingName || "other class"}` : ""}`}
                                                                     onClick={(e) => {
                                                                         e.stopPropagation();
-                                                                        onSelectClass?.(activeGhostSubject.subjectId, sec.classId);
-                                                                        setFocusedSubjectId(null);
+                                                                        if (attemptSelectClass(activeGhostSubject.subjectId, sec.classId)) {
+                                                                            setFocusedSubjectId(null);
+                                                                        }
                                                                     }}
                                                                     onKeyDown={(e) => {
                                                                         if (e.key === "Enter" || e.key === " ") {
                                                                             e.preventDefault();
                                                                             e.stopPropagation();
-                                                                            onSelectClass?.(activeGhostSubject.subjectId, sec.classId);
-                                                                            setFocusedSubjectId(null);
+                                                                            if (attemptSelectClass(activeGhostSubject.subjectId, sec.classId)) {
+                                                                                setFocusedSubjectId(null);
+                                                                            }
                                                                         }
                                                                     }}
                                                                     className={cn(
                                                                         "absolute left-[4px] right-[4px] rounded-xl border-[1.5px] border-dashed transition-all duration-300 overflow-hidden flex flex-col justify-between pointer-events-auto cursor-pointer z-40 select-none animate-in fade-in zoom-in-95 duration-200",
                                                                         isGhostCompact ? "px-2 py-1.5" : "p-2.5",
                                                                         conflictInfo.hasConflict
-                                                                            ? "border-rose-400 dark:border-rose-500/80 bg-rose-50/90 dark:bg-rose-500/[0.12] text-rose-800 dark:text-rose-200 shadow-sm"
+                                                                            ? "border-rose-400 dark:border-rose-500/80 bg-[#fef2f2] dark:bg-[#2b171b] text-rose-800 dark:text-rose-200 shadow-sm"
                                                                             : !currentActiveClassId
-                                                                                ? "border-[#5b82a6]/70 dark:border-sky-400/70 bg-[#f0f6fc]/85 dark:bg-sky-500/[0.12] hover:bg-[#e4effa] dark:hover:bg-sky-500/[0.20] text-[#141413] dark:text-[#f4f4f6] shadow-sm"
-                                                                                : "border-amber-500 dark:border-amber-400/80 bg-amber-50/90 dark:bg-amber-500/[0.12] hover:bg-amber-100/90 dark:hover:bg-amber-500/[0.20] text-[#141413] dark:text-[#f4f4f6] shadow-sm",
+                                                                                ? "border-[#5b82a6]/80 dark:border-sky-400/70 bg-[#f0f6fc] dark:bg-[#132130] hover:bg-[#e4effa] dark:hover:bg-[#192d42] text-[#141413] dark:text-[#f4f4f6] shadow-sm"
+                                                                                : "border-amber-500 dark:border-amber-400/80 bg-[#fffbeb] dark:bg-[#241e12] hover:bg-[#fef3c7] dark:hover:bg-[#2f2716] text-[#141413] dark:text-[#f4f4f6] shadow-sm",
                                                                         isMagneticHovered && "scale-[1.02] ring-2 ring-amber-500 dark:ring-amber-400 shadow-lg z-50"
                                                                     )}
                                                                     style={{
@@ -1271,7 +1360,7 @@ export const ScheduleGrid = memo(function ScheduleGrid({
                                                                 e.preventDefault();
                                                                 const currIdx = sub.classes.findIndex((c) => c.classId === cls.classId);
                                                                 const nextIdx = (currIdx + 1) % sub.classes.length;
-                                                                onSelectClass?.(subjectId, sub.classes[nextIdx].classId);
+                                                                attemptSelectClass(subjectId, sub.classes[nextIdx].classId);
                                                             }
                                                         } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
                                                             const sub = allSubjects.find((s) => s.subjectId === subjectId);
@@ -1279,14 +1368,12 @@ export const ScheduleGrid = memo(function ScheduleGrid({
                                                                 e.preventDefault();
                                                                 const currIdx = sub.classes.findIndex((c) => c.classId === cls.classId);
                                                                 const prevIdx = (currIdx - 1 + sub.classes.length) % sub.classes.length;
-                                                                onSelectClass?.(subjectId, sub.classes[prevIdx].classId);
+                                                                attemptSelectClass(subjectId, sub.classes[prevIdx].classId);
                                                             }
                                                         }
                                                     }}
+                                                    onClick={(e) => e.stopPropagation()}
                                                     onPointerDown={readOnly ? undefined : (e) => handlePointerDown(e, cls, mIdx)}
-                                                    onPointerMove={readOnly ? undefined : handlePointerMove}
-                                                    onPointerUp={readOnly ? undefined : handlePointerUp}
-                                                    onPointerCancel={readOnly ? undefined : handlePointerCancel}
                                                     className={cn(
                                                         // Clean solid white card, flowing naturally from top
                                                         "group absolute rounded-xl flex flex-col justify-start pointer-events-auto select-none overflow-hidden",
@@ -1303,9 +1390,9 @@ export const ScheduleGrid = memo(function ScheduleGrid({
                                                                 : "cursor-grab active:cursor-grabbing hover:shadow-md",
                                                         isConflicting && "border-rose-400 border-b-[2px] border-b-rose-400 bg-rose-50/70 dark:bg-rose-950/40",
                                                         // Cascading overlap expansion on hover
-                                                        layout.isOverlapping && !isThisCardDragging && "krs-cascading-node hover:!z-50 hover:shadow-xl hover:border-[#141413]/40 dark:hover:border-[#f4f4f6]/40",
+                                                        layout.isOverlapping && !isDragging && "krs-cascading-node hover:!z-50 hover:shadow-xl hover:border-[#141413]/40 dark:hover:border-[#f4f4f6]/40",
                                                         // Hover-to-expand for short duration nodes
-                                                        !isThisCardDragging && layout.durationMin <= 90 && "hover:!h-auto hover:!z-50 hover:shadow-xl hover:overflow-visible hover:border-[#141413]/40 dark:hover:border-[#f4f4f6]/40"
+                                                        !isDragging && layout.durationMin <= 90 && "hover:!h-auto hover:!z-50 hover:shadow-xl hover:overflow-visible hover:border-[#141413]/40 dark:hover:border-[#f4f4f6]/40"
                                                     )}
                                                     style={{
                                                         top: `${layout.top}px`,

@@ -145,3 +145,5 @@ vite.config.ts.timestamp-*
 
 build_output.txt
 *output*.txt
+test-results/
+playwright-report/
