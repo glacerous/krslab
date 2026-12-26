@@ -179,8 +179,8 @@ export function DataModal({ isOpen, onClose, editSourceId }: DataModalProps) {
         if (!parseResult?.ok || parseResult.subjects.length === 0) {
             toast.error(isId ? "Format jadwal tidak dapat dibaca" : "Could not parse schedule data", {
                 description: parseResult?.error || (isId
-                    ? "Pastikan kamu menyalin tabel jadwal dari portal kampus (SIAKAD, BIMA, SIMASTER, SIAK-NG, dll) atau spreadsheet."
-                    : "Make sure you copied a schedule table from your campus portal (SIAKAD, BIMA, SIMASTER, SIAK-NG, etc.) or spreadsheet.")
+                    ? "Pastikan kamu salin tabel jadwal dari BIMA (UPNVY) atau spreadsheet. Portal kampus lain (SIAKAD, SIMASTER, SIAK-NG, dll.) masih eksperimental."
+                    : "Make sure you copied a schedule table from BIMA (UPNVY) or a spreadsheet. Other campus portals (SIAKAD, SIMASTER, SIAK-NG, etc.) are still experimental.")
             });
             return;
         }
@@ -267,8 +267,8 @@ export function DataModal({ isOpen, onClose, editSourceId }: DataModalProps) {
                                         ? "Ganti nama sumber ini atau tempel teks jadwal terbaru dari portal kampus atau spreadsheet."
                                         : "Rename this source or paste updated schedule text from your campus portal or spreadsheet.")
                                     : (isId
-                                        ? "Salin & tempel tabel jadwal dari SIAKAD, SiakadCloud, BIMA, SIMASTER, SIAK-NG, SIX, SIAM, atau Excel/CSV."
-                                        : "Copy & paste your schedule table from SIAKAD, SiakadCloud, BIMA, SIMASTER, SIAK-NG, SIX, SIAM, or Excel/CSV.")}
+                                        ? "Salin & tempel tabel dari BIMA (UPNVY) atau Excel/CSV. Portal lain (SIAKAD, SiakadCloud, SIMASTER, SIAK-NG, SIX, SIAM) masih eksperimental."
+                                        : "Copy & paste from BIMA (UPNVY) or Excel/CSV. Other portals (SIAKAD, SiakadCloud, SIMASTER, SIAK-NG, SIX, SIAM) are experimental.")}
                             </p>
                     </div>
 
@@ -342,6 +342,16 @@ export function DataModal({ isOpen, onClose, editSourceId }: DataModalProps) {
                         </div>
                     </div>
 
+                    {/* Paste-freshness warning */}
+                    <div className="bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-800/50 text-amber-900 dark:text-amber-200 text-[12px] px-3 py-2 rounded-xl flex items-start gap-2 leading-snug">
+                        <AlertCircle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                        <span>
+                            {isId
+                                ? "Pastikan jadwal di portal kampus (BIMA / SIMASTER / SIAKAD) udah paling update sebelum disalin — KRSlab cuma ngambil data dari hasil paste, gak sinkron otomatis."
+                                : "Make sure the schedule on your campus portal (BIMA / SIMASTER / SIAKAD) is up to date before copying — KRSlab only reads what you paste and doesn't auto-sync."}
+                        </span>
+                    </div>
+
                     {/* 3. Raw Table Textarea + Live Feedback */}
                     <div id="tour-bima-paste-area" className="space-y-2">
                         <div className="flex items-center justify-between">
@@ -401,8 +411,8 @@ export function DataModal({ isOpen, onClose, editSourceId }: DataModalProps) {
                             onChange={(e) => setRawText(e.target.value)}
                             placeholder={
                                 isId
-                                    ? "Tempel teks tabel jadwal di sini (Ctrl + V)...\nContoh: Kode | Mata Kuliah | SKS | Kelas | Hari Jam | Ruang\nMendukung SIAKAD, SiakadCloud, BIMA, SIMASTER, SIAK-NG, SIX, SIAM, Excel, CSV, TSV..."
-                                    : "Paste copied schedule table text here (Ctrl + V)...\ne.g. Code | Course Name | Credits | Class | Day Time | Room\nSupports SIAKAD, SiakadCloud, BIMA, SIMASTER, SIAK-NG, SIX, SIAM, Excel, CSV, TSV..."
+                                    ? "Tempel teks tabel jadwal di sini (Ctrl + V)...\nContoh: Kode | Mata Kuliah | SKS | Kelas | Hari Jam | Ruang\nTeruji di BIMA (UPNVY) & Excel/CSV/TSV · portal lain (SIAKAD, SIMASTER, SIAK-NG, SIX, SIAM) eksperimental"
+                                    : "Paste copied schedule table text here (Ctrl + V)...\ne.g. Code | Course Name | Credits | Class | Day Time | Room\nTested on BIMA (UPNVY) & Excel/CSV/TSV · other portals (SIAKAD, SIMASTER, SIAK-NG, SIX, SIAM) experimental"
                             }
                             rows={rawText ? 5 : 4}
                             className="w-full p-3 rounded-xl bg-[#fafaf9] dark:bg-[#141416] border border-[#e2e2de] dark:border-[#2e2e34] focus:border-[#141413] dark:focus:border-[#f4f4f6] focus:bg-white dark:focus:bg-[#18181b] outline-none font-mono text-[11.5px] text-[#141413] dark:text-[#f4f4f6] placeholder:text-[#a1a1aa] dark:placeholder:text-[#71717a] transition-colors leading-relaxed"

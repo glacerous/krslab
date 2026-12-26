@@ -26,12 +26,12 @@ const STEPS: StepConfig[] = [
     {
         label: "1 of 6",
         title: "Manage schedule sources",
-        body: "Switch between semester datasets, duplicate or rename a source, or import schedules from your campus portal (SIAKAD, BIMA, SIMASTER, SIAK-NG, etc.) or manual input."
+        body: "Switch between semester datasets, duplicate or rename a source, or import schedules from BIMA (UPNVY), other campus portals (experimental), or manual input."
     },
     {
         label: "2 of 6",
         title: "Importing portal or spreadsheet data",
-        body: "Copy table rows (Ctrl+C) from your campus portal (SIAKAD, BIMA, SIMASTER, SIAK-NG, SIX, SIAM) or spreadsheet and paste into the box. Courses, rooms, and times parse automatically.",
+        body: "Copy the latest table rows (Ctrl+C) from BIMA (UPNVY), another campus portal (experimental), or a spreadsheet and paste into the box. KRSlab only reads what you paste.",
         actionType: "bima-preview"
     },
     {

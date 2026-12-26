@@ -4,7 +4,7 @@
 [![Live App](https://img.shields.io/badge/app-krslab.web.id-141413)](https://krslab.web.id)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 
-Open-source university course (KRS) schedule planner built for Indonesian campus portals. Paste a course table from your campus portal, inspect clashes on a weekly grid, generate conflict-free schedules with custom rules, and share plans via a short link.
+Open-source university course (KRS) schedule planner built and tested for **BIMA (UPNVY)**, with experimental support for other Indonesian campus portals. Paste a course table from your portal, inspect clashes on a weekly grid, generate conflict-free schedules with custom rules, and share plans via a short link.
 
 ![KRSlab preview](./apps/web/public/share-og.png)
 
@@ -18,13 +18,13 @@ Open-source university course (KRS) schedule planner built for Indonesian campus
 
 - **No account required:** Course data stays in browser `localStorage` so students can plan immediately without signing up. Moving between devices uses share links.
 - **Hardened share API:** `POST /api/share` validates payload schemas, caps UTF-8 body size at 256 KB, rate-limits by hashed IP (20 req/min via Redis), and caps decompression at 2 MB on decode.
+- **Paste-only (no live portal sync):** Always make sure the schedule on your campus portal (BIMA / SIMASTER / SIAKAD) is the latest version before copying — KRSlab only reads what you paste.
 - **Known parser limits:** Campus portals change HTML table layouts often. Heavily merged cells or unusual multi-row schedules may need manual edits or a parser fix (report samples via GitHub Issues).
 
 ## Supported inputs
 
-- Campus portal tables copied from **BIMA**, **SIAKAD**, **SiakadCloud**, **SIMASTER**, **SIAK-NG**, **SIX**, and **SIAM**
-- Spreadsheet / delimited text (**Excel**, **CSV**, **TSV**)
-- Manual course & class builder inside the app
+- **Tested:** **BIMA (UPNVY)**, spreadsheets / delimited text (**Excel**, **CSV**, **TSV**), and the manual course & class builder
+- **Experimental:** **SIAKAD**, **SiakadCloud**, **SIMASTER**, **SIAK-NG**, **SIX**, and **SIAM** (if your table fails to parse, report a sanitized sample via GitHub Issues)
 
 ## Local development
 

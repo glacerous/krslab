@@ -959,7 +959,7 @@ function EmptySourceChecklist({
                         </span>
                         <div>
                             <div className="font-medium text-xs text-zinc-800 dark:text-zinc-200 group-hover:underline underline-offset-2">
-                                {language === "id" ? "Tempel tabel dari SIAKAD / BIMA" : "Paste table from SIAKAD / BIMA"}
+                                {language === "id" ? "Tempel tabel dari BIMA / SIAKAD" : "Paste table from BIMA / SIAKAD"}
                             </div>
                             <p className="font-doodle text-base text-zinc-400 dark:text-zinc-500 mt-0.5">
                                 {language === "id"
