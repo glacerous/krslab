@@ -1017,6 +1017,7 @@ function WorkspaceContent() {
             setPreviewMapping(candidate);
             setPreviewHistory(capped);
             setPreviewHistoryIdx(capped.length - 1);
+            setGridFocusedSubjectId(null);
             toast.dismiss("solver-toast");
         } else {
             setSolverDiagnostics({

@@ -195,4 +195,32 @@ test.describe("Editor Drag & Focus Regressions", () => {
 
         await expect.poll(async () => page.locator("[data-subject-id]").count()).toBe(beforeCount);
     });
+
+    test("Space after drag-switching a class shuffles without reopening card focus or ghosts", async ({ page }) => {
+        await loadSampleSchedule(page);
+
+        const card = page.locator("[data-subject-id]").first();
+        const subjectId = await card.getAttribute("data-subject-id");
+        expect(subjectId).toBeTruthy();
+
+        await card.click();
+        const ghost = page.locator("[data-ghost-class-id]").first();
+        await expect(ghost).toBeVisible({ timeout: 5000 });
+        const targetClassId = await ghost.getAttribute("data-ghost-class-id");
+        const cardBox = (await card.boundingBox())!;
+        const ghostBox = (await ghost.boundingBox())!;
+
+        await page.mouse.move(cardBox.x + cardBox.width / 2, cardBox.y + cardBox.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(ghostBox.x + ghostBox.width / 2, ghostBox.y + ghostBox.height / 2, { steps: 6 });
+        await page.mouse.up();
+
+        const switchedCard = page.locator(`[data-subject-id="${subjectId}"]`).first();
+        await expect(switchedCard).toHaveAttribute("data-class-id", targetClassId!);
+        await expect(page.locator("[data-ghost-class-id]")).toHaveCount(0);
+
+        await page.keyboard.press("Space");
+        await expect(page.locator(`[data-subject-id="${subjectId}"]`).first()).toHaveAttribute("aria-expanded", "false");
+        await expect(page.locator("[data-ghost-class-id]")).toHaveCount(0);
+    });
 });

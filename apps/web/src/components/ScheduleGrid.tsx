@@ -1165,6 +1165,7 @@ export const ScheduleGrid = memo(function ScheduleGrid({
                     }
                     onSelectClassRef.current?.(droppedSubId, targetClassId);
                     setFocusedSubjectId(null);
+                    if (state.targetElem instanceof HTMLElement) state.targetElem.blur();
                     setIsDragging(false);
                     hoveredGhostRef.current = null;
                     setHoveredGhostClassId(null);
@@ -1203,6 +1204,9 @@ export const ScheduleGrid = memo(function ScheduleGrid({
                     state.targetElem.style.transition = "";
                 }
                 setFocusedSubjectId(state.wasFocusedOnDown ? null : state.subjectId);
+                if (state.wasFocusedOnDown && state.targetElem instanceof HTMLElement) {
+                    state.targetElem.blur();
+                }
                 onBlockClickRef.current?.(state.subjectId);
                 setIsDragging(false);
                 setActiveDraggingCard(null);
@@ -1302,6 +1306,9 @@ export const ScheduleGrid = memo(function ScheduleGrid({
                                                                         e.stopPropagation();
                                                                         if (attemptSelectClass(activeGhostSubject.subjectId, sec.classId)) {
                                                                             setFocusedSubjectId(null);
+                                                                            if (document.activeElement instanceof HTMLElement && gridRef.current?.contains(document.activeElement)) {
+                                                                                document.activeElement.blur();
+                                                                            }
                                                                         }
                                                                     }}
                                                                     onKeyDown={(e) => {
@@ -1432,6 +1439,7 @@ export const ScheduleGrid = memo(function ScheduleGrid({
                                                     onKeyDown={(e) => {
                                                         if (e.key === "Enter" || e.key === " ") {
                                                             e.preventDefault();
+                                                            e.stopPropagation();
                                                             setFocusedSubjectId((prev) => (prev === subjectId ? null : subjectId));
                                                             onBlockClick?.(subjectId);
                                                         } else if (e.key === "Escape") {
@@ -1459,7 +1467,7 @@ export const ScheduleGrid = memo(function ScheduleGrid({
                                                     onPointerDown={readOnly ? undefined : (e) => handlePointerDown(e, cls, mIdx, layout.height)}
                                                     className={cn(
                                                         // Clean solid white card, flowing naturally from top
-                                                        "group absolute rounded-xl flex flex-col justify-start pointer-events-auto select-none overflow-hidden",
+                                                        "group absolute rounded-xl flex flex-col justify-start pointer-events-auto select-none overflow-hidden outline-none focus-visible:ring-2 focus-visible:ring-[#141413] dark:focus-visible:ring-[#f4f4f6] focus-visible:ring-offset-1",
                                                         !readOnly && (isFocused ? "touch-none" : "lg:touch-none"),
                                                         "bg-white dark:bg-[#202027] dark:hover:bg-[#26262f] border border-[#dcdcd6] dark:border-[#343440] border-b-[2px] border-b-[#c6c6be] dark:border-b-[#464656] shadow-[0_1px_3px_rgba(0,0,0,0.04)] dark:shadow-[0_4px_14px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.07)] hover:border-[#b8b8b0] dark:hover:border-[#464656]",
                                                         layout.isCompact ? "px-2.5 py-1.5" : layout.isMedium ? "p-2" : "p-3",
