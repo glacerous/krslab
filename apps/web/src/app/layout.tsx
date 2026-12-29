@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Inter, Gaegu, Space_Mono } from "next/font/google";
+import localFont from "next/font/local";
 import Link from "next/link";
 import "./globals.css";
 import { Toaster } from "sonner";
@@ -9,22 +9,30 @@ import { Analytics } from "@vercel/analytics/react";
 import Script from "next/script";
 import { SITE_URL, SITE_NAME } from "@/lib/site";
 
-const inter = Inter({
-    subsets: ["latin"],
-    weight: ["400", "500", "600"],
+const inter = localFont({
+    src: "./fonts/inter-latin.woff2",
+    weight: "400 600",
+    style: "normal",
     variable: "--font-sans",
+    display: "swap",
 });
 
-const gaegu = Gaegu({
-    subsets: ["latin"],
-    weight: ["400", "700"],
+const gaegu = localFont({
+    src: [
+        { path: "./fonts/gaegu-latin-400.woff2", weight: "400", style: "normal" },
+        { path: "./fonts/gaegu-latin-700.woff2", weight: "700", style: "normal" },
+    ],
     variable: "--font-doodle",
+    display: "swap",
 });
 
-const spaceMono = Space_Mono({
-    subsets: ["latin"],
-    weight: ["400", "700"],
+const spaceMono = localFont({
+    src: [
+        { path: "./fonts/space-mono-latin-400.woff2", weight: "400", style: "normal" },
+        { path: "./fonts/space-mono-latin-700.woff2", weight: "700", style: "normal" },
+    ],
     variable: "--font-mono",
+    display: "swap",
 });
 
 export const metadata: Metadata = {
