@@ -1583,7 +1583,7 @@ function WorkspaceContent() {
                     </span>
                 </div>
                 <noscript>
-                    <h1>KRSlab — Atur jadwal kuliah biar gak bentrok</h1>
+                    <h1>KRSlab</h1>
                     <p>
                         Tempel tabel dari portal kampus, geser kelas langsung di grid, cari yang gak bentrok. Gratis, tanpa akun.
                     </p>

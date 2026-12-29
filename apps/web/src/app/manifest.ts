@@ -2,7 +2,7 @@ import { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
     return {
-        name: "KRSlab — Atur jadwal kuliah biar gak bentrok",
+        name: "KRSlab",
         short_name: "KRSlab",
         description: "Tempel tabel dari portal kampus, geser kelas langsung di grid, cari yang gak bentrok. Gratis, tanpa akun.",
         start_url: "/",

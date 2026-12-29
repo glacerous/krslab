@@ -37,7 +37,7 @@ const spaceMono = localFont({
 
 export const metadata: Metadata = {
     title: {
-        default: "KRSlab — Atur jadwal kuliah biar gak bentrok",
+        default: "KRSlab",
         template: "%s | KRSlab"
     },
     description: "Tempel tabel dari portal kampus, geser kelas langsung di grid, cari yang gak bentrok. Gratis, tanpa akun.",
@@ -75,7 +75,7 @@ export const metadata: Metadata = {
         locale: "id_ID",
         alternateLocale: ["en_US"],
         url: `${SITE_URL}/`,
-        title: "KRSlab — Atur jadwal kuliah biar gak bentrok",
+        title: "KRSlab",
         description: "Tempel tabel dari portal kampus, geser kelas langsung di grid, cari yang gak bentrok. Gratis, tanpa akun.",
         siteName: SITE_NAME,
         images: [
@@ -89,7 +89,7 @@ export const metadata: Metadata = {
     },
     twitter: {
         card: "summary_large_image",
-        title: "KRSlab — Atur jadwal kuliah biar gak bentrok",
+        title: "KRSlab",
         description: "Tempel tabel dari portal kampus, geser kelas langsung di grid, cari yang gak bentrok. Gratis, tanpa akun.",
         images: ["/share-og.png"],
         creator: "@thefuturehold",
