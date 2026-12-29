@@ -36,7 +36,7 @@ export async function generateMetadata({ params }: { params: { id: string } }): 
 
     if (!record || record.kind === "encrypted") {
         return {
-            title: "Jadwal KRS | KRSlab",
+            title: "Jadwal KRS",
             description: "Lihat jadwal kuliah mingguan atau salin ke ruang kerjamu di KRSlab.",
             robots: { index: false, follow: true },
             openGraph: {
@@ -59,22 +59,23 @@ export async function generateMetadata({ params }: { params: { id: string } }): 
 
     if (payload.t === "catalog") {
         const totalClasses = payload.subjects.reduce((sum, s) => sum + (s.classes?.length || 0), 0);
-        const title = `Daftar Matkul ${payload.name} (${payload.subjects.length} Matkul) | KRSlab`;
+        const pageTitle = `Daftar Matkul ${payload.name} (${payload.subjects.length} Matkul)`;
+        const ogTitle = `${pageTitle} | KRSlab`;
         const description = `${payload.subjects.length} mata kuliah · ${totalClasses} kelas. Tinggal pilih kelas & susun jadwal KRS tanpa perlu impor tabel lagi.`;
         return {
-            title,
+            title: pageTitle,
             description,
             robots: { index: false, follow: true },
             openGraph: {
-                title,
+                title: ogTitle,
                 description,
                 type: "website",
                 siteName: "KRSlab",
-                images: [{ url: "/share-og.png", width: 1200, height: 630, alt: title }]
+                images: [{ url: "/share-og.png", width: 1200, height: 630, alt: ogTitle }]
             },
             twitter: {
                 card: "summary_large_image",
-                title,
+                title: ogTitle,
                 description,
                 images: ["/share-og.png"]
             }
@@ -82,22 +83,23 @@ export async function generateMetadata({ params }: { params: { id: string } }): 
     }
 
     if (payload.t === "workspace") {
-        const title = `Transfer Ruang Kerja (${payload.plans.length} Plan) | KRSlab`;
+        const pageTitle = `Transfer Ruang Kerja (${payload.plans.length} Plan)`;
+        const ogTitle = `${pageTitle} | KRSlab`;
         const description = `Buka untuk menyalin ruang kerja KRS (${payload.datasources.length} sumber data, ${payload.plans.length} rencana jadwal) ke perangkat ini.`;
         return {
-            title,
+            title: pageTitle,
             description,
             robots: { index: false, follow: true },
             openGraph: {
-                title,
+                title: ogTitle,
                 description,
                 type: "website",
                 siteName: "KRSlab",
-                images: [{ url: "/share-og.png", width: 1200, height: 630, alt: title }]
+                images: [{ url: "/share-og.png", width: 1200, height: 630, alt: ogTitle }]
             },
             twitter: {
                 card: "summary_large_image",
-                title,
+                title: ogTitle,
                 description,
                 images: ["/share-og.png"]
             }
@@ -105,23 +107,24 @@ export async function generateMetadata({ params }: { params: { id: string } }): 
     }
 
     const totalSks = payload.subjects.reduce((sum, s) => sum + (s.sks || 0), 0);
-    const title = `${payload.name} (${totalSks} SKS) | KRSlab`;
+    const pageTitle = `${payload.name} (${totalSks} SKS)`;
+    const ogTitle = `${pageTitle} | KRSlab`;
     const description = `${payload.subjects.length} mata kuliah · Lihat jadwal lengkap atau salin ke ruang kerjamu di KRSlab.`;
 
     return {
-        title,
+        title: pageTitle,
         description,
         robots: { index: false, follow: true },
         openGraph: {
-            title,
+            title: ogTitle,
             description,
             type: "website",
             siteName: "KRSlab",
-            images: [{ url: "/share-og.png", width: 1200, height: 630, alt: title }]
+            images: [{ url: "/share-og.png", width: 1200, height: 630, alt: ogTitle }]
         },
         twitter: {
             card: "summary_large_image",
-            title,
+            title: ogTitle,
             description,
             images: ["/share-og.png"]
         }

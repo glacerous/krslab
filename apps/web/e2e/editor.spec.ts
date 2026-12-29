@@ -61,6 +61,7 @@ test.describe("Editor Drag & Focus Regressions", () => {
         // Simulate switching to another app (Alt+Tab)
         await page.evaluate(() => window.dispatchEvent(new Event("blur")));
         await page.mouse.up();
+        await page.mouse.move(1, 1);
 
         await expect(page.locator("[data-ghost-class-id]")).toHaveCount(0);
         await expect(page.getByText(/buang ke sini aja|drop it right in/i)).toHaveCount(0);
