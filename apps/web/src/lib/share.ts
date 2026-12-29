@@ -27,6 +27,19 @@ export interface SharedCatalogPayload {
 
 export type SharePayload = SharedPlanPayload | SharedWorkspacePayload | SharedCatalogPayload;
 
+export interface EncryptedShareEnvelope {
+    v: 2;
+    alg: "A256GCM";
+    iv: string; // base64url of 12-byte IV (16 chars)
+    ct: string; // base64url of AES-256-GCM ciphertext + 16-byte auth tag
+}
+
+const ENVELOPE_KEYS = new Set(["v", "alg", "iv", "ct"]);
+const BASE64URL_RE = /^[A-Za-z0-9_-]+$/;
+const BASE64URL_IV_RE = /^[A-Za-z0-9_-]{16}$/;
+const BASE64URL_KEY_RE = /^[A-Za-z0-9_-]{43}$/;
+const SHARE_KEY_HASH_RE = /(?:^#|&)k=([A-Za-z0-9_-]{43})(?:&|$)/;
+
 const DAY_LIST = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
 const SEP_SECTION = "\x1e";
 const SEP_ITEM = "\x1f";
@@ -155,6 +168,133 @@ export function isValidSharePayload(value: unknown): value is SharePayload {
     }
 
     return false;
+}
+
+export function isValidEncryptedShareEnvelope(value: unknown): value is EncryptedShareEnvelope {
+    if (!isPlainObject(value)) return false;
+    const keys = Object.keys(value);
+    if (keys.length !== 4 || !keys.every((k) => ENVELOPE_KEYS.has(k))) return false;
+    if (value.v !== 2 || value.alg !== "A256GCM") return false;
+    if (typeof value.iv !== "string" || !BASE64URL_IV_RE.test(value.iv)) return false;
+    if (typeof value.ct !== "string" || value.ct.length < 22 || !BASE64URL_RE.test(value.ct)) return false;
+    return true;
+}
+
+export function extractShareKeyFromHash(hash: string): string | null {
+    const match = hash.trim().match(SHARE_KEY_HASH_RE);
+    return match?.[1] ?? null;
+}
+
+export async function encryptSharePayload(
+    payload: SharePayload
+): Promise<{ envelope: EncryptedShareEnvelope; key: string } | null> {
+    const subtle = globalThis.crypto?.subtle;
+    if (!subtle || typeof globalThis.crypto?.getRandomValues !== "function") {
+        return null;
+    }
+
+    try {
+        const plainBytes = new TextEncoder().encode(JSON.stringify(payload));
+        let flag = 0;
+        let body: Uint8Array = plainBytes;
+
+        if (typeof CompressionStream !== "undefined") {
+            try {
+                const compressed = await compressStream("deflate-raw", plainBytes);
+                if (compressed.byteLength < plainBytes.byteLength) {
+                    flag = 1;
+                    body = compressed;
+                }
+            } catch {
+                // Keep uncompressed UTF-8 payload
+            }
+        }
+
+        const framed = new Uint8Array(1 + body.byteLength);
+        framed[0] = flag;
+        framed.set(body, 1);
+
+        const rawKey = new Uint8Array(32);
+        const iv = new Uint8Array(12);
+        globalThis.crypto.getRandomValues(rawKey);
+        globalThis.crypto.getRandomValues(iv);
+
+        const cryptoKey = await subtle.importKey("raw", rawKey, { name: "AES-GCM" }, false, ["encrypt"]);
+        const cipherBuf = await subtle.encrypt({ name: "AES-GCM", iv }, cryptoKey, framed);
+
+        return {
+            envelope: {
+                v: 2,
+                alg: "A256GCM",
+                iv: toBase64Url(iv),
+                ct: toBase64Url(new Uint8Array(cipherBuf))
+            },
+            key: toBase64Url(rawKey)
+        };
+    } catch {
+        return null;
+    }
+}
+
+export async function decryptShareEnvelope(
+    envelope: EncryptedShareEnvelope,
+    keyStr: string
+): Promise<SharePayload | null> {
+    const subtle = globalThis.crypto?.subtle;
+    if (!subtle || !isValidEncryptedShareEnvelope(envelope) || !BASE64URL_KEY_RE.test(keyStr)) {
+        return null;
+    }
+
+    try {
+        const rawKey = new Uint8Array(fromBase64Url(keyStr));
+        const iv = new Uint8Array(fromBase64Url(envelope.iv));
+        const ct = new Uint8Array(fromBase64Url(envelope.ct));
+        if (rawKey.byteLength !== 32 || iv.byteLength !== 12) return null;
+
+        const cryptoKey = await subtle.importKey("raw", rawKey, { name: "AES-GCM" }, false, ["decrypt"]);
+        const plainBuf = await subtle.decrypt({ name: "AES-GCM", iv }, cryptoKey, ct);
+        const framed = new Uint8Array(plainBuf);
+        if (framed.byteLength < 2) return null;
+
+        const flag = framed[0];
+        const body = framed.subarray(1);
+        let jsonBytes: Uint8Array;
+        if (flag === 1) {
+            jsonBytes = await decompressStream("deflate-raw", body);
+        } else if (flag === 0) {
+            if (body.byteLength > MAX_DECOMPRESSED_BYTES) return null;
+            jsonBytes = body;
+        } else {
+            return null;
+        }
+
+        const parsed: unknown = JSON.parse(new TextDecoder().decode(jsonBytes));
+        return isValidSharePayload(parsed) ? parsed : null;
+    } catch {
+        return null;
+    }
+}
+
+async function uploadEncryptedShare(origin: string, payload: SharePayload): Promise<string | null> {
+    const encrypted = await encryptSharePayload(payload);
+    if (!encrypted) return null;
+
+    try {
+        const res = await fetch("/api/share", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(encrypted.envelope)
+        });
+        if (res.ok) {
+            const data = (await res.json()) as { id?: string };
+            if (data.id) {
+                return `${origin}/v/${data.id}#k=${encrypted.key}`;
+            }
+        }
+    } catch {
+        // Fall through to hash-based fallback URL
+    }
+    return null;
 }
 
 async function decompressStream(format: CompressionFormat, input: Uint8Array): Promise<Uint8Array> {
@@ -502,20 +642,9 @@ export async function createShortPlanShareUrl(
         selectedClassBySubjectId: selectedMapping
     };
 
-    try {
-        const res = await fetch("/api/share", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(payload)
-        });
-        if (res.ok) {
-            const data = (await res.json()) as { id?: string };
-            if (data.id) {
-                return { url: `${origin}/v/${data.id}`, isShort: true };
-            }
-        }
-    } catch {
-        // Fall through to hash-based fallback URL
+    const shortUrl = await uploadEncryptedShare(origin, payload);
+    if (shortUrl) {
+        return { url: shortUrl, isShort: true };
     }
 
     const fallbackUrl = await buildPlanShareUrl(origin, plan, datasource, mappingOverride);
@@ -538,20 +667,9 @@ export async function createShortWorkspaceShareUrl(
         activeDatasourceId
     };
 
-    try {
-        const res = await fetch("/api/share", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(payload)
-        });
-        if (res.ok) {
-            const data = (await res.json()) as { id?: string };
-            if (data.id) {
-                return { url: `${origin}/v/${data.id}`, isShort: true, tooLarge: false };
-            }
-        }
-    } catch {
-        // Fall through to hash-based fallback URL
+    const shortUrl = await uploadEncryptedShare(origin, payload);
+    if (shortUrl) {
+        return { url: shortUrl, isShort: true, tooLarge: false };
     }
 
     const fallback = await buildWorkspaceShareUrl(origin, datasources, plans, activePlanId, activeDatasourceId);
@@ -569,20 +687,9 @@ export async function createShortCatalogShareUrl(
         subjects: datasource.subjects
     };
 
-    try {
-        const res = await fetch("/api/share", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(payload)
-        });
-        if (res.ok) {
-            const data = (await res.json()) as { id?: string };
-            if (data.id) {
-                return { url: `${origin}/v/${data.id}`, isShort: true, tooLarge: false };
-            }
-        }
-    } catch {
-        // Fall through to hash-based fallback URL
+    const shortUrl = await uploadEncryptedShare(origin, payload);
+    if (shortUrl) {
+        return { url: shortUrl, isShort: true, tooLarge: false };
     }
 
     const encoded = await encodeRawData(payload);

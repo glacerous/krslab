@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 import { checkRateLimit, setShareRecord } from "@/lib/redis";
-import { isValidSharePayload } from "@/lib/share";
+import { isValidEncryptedShareEnvelope } from "@/lib/share";
 
 const MAX_PAYLOAD_BYTES = 256 * 1024;
 const RATE_LIMIT_MAX = 20;
@@ -59,12 +59,18 @@ export async function POST(req: Request) {
         }
 
         const parsed: unknown = JSON.parse(raw);
-        if (!isValidSharePayload(parsed)) {
+        if (!isValidEncryptedShareEnvelope(parsed)) {
             return NextResponse.json({ error: "Invalid share payload" }, { status: 400 });
         }
 
+        const canonical = JSON.stringify({
+            v: parsed.v,
+            alg: parsed.alg,
+            iv: parsed.iv,
+            ct: parsed.ct
+        });
         const id = randomBytes(6).toString("base64url");
-        const ok = await setShareRecord(id, raw);
+        const ok = await setShareRecord(id, canonical);
         if (!ok) {
             return NextResponse.json({ error: "Share storage unavailable" }, { status: 503 });
         }

@@ -9,13 +9,25 @@ import { toast } from "sonner";
 import { checkClassConflict } from "@krs/engine";
 import { BrandLogo } from "@/components/BrandLogo";
 import { ScheduleGrid } from "@/components/ScheduleGrid";
-import { decodeSharePayload, SharePayload } from "@/lib/share";
+import {
+    decodeSharePayload,
+    decryptShareEnvelope,
+    extractShareKeyFromHash,
+    type EncryptedShareEnvelope,
+    type SharePayload
+} from "@/lib/share";
 import { useAppStore } from "@/lib/store";
 import { translations } from "@/lib/i18n";
 import { switchThemeWithTransition, switchLanguageWithTransition } from "@/lib/theme-transition";
 import { cn } from "@/lib/utils";
 
-export function ViewClient({ initialPayload }: { initialPayload?: SharePayload | null } = {}) {
+export function ViewClient({
+    initialPayload,
+    encryptedEnvelope
+}: {
+    initialPayload?: SharePayload | null;
+    encryptedEnvelope?: EncryptedShareEnvelope | null;
+} = {}) {
     const language = useAppStore((s) => s.language);
     const setLanguage = useAppStore((s) => s.setLanguage);
     const maxSks = useAppStore((s) => s.maxSks);
@@ -26,8 +38,9 @@ export function ViewClient({ initialPayload }: { initialPayload?: SharePayload |
     const t = translations[language] || translations.en;
 
     const [status, setStatus] = useState<"loading" | "ready" | "invalid">(
-        initialPayload === undefined ? "loading" : initialPayload ? "ready" : "invalid"
+        encryptedEnvelope ? "loading" : initialPayload === undefined ? "loading" : initialPayload ? "ready" : "invalid"
     );
+    const [invalidReason, setInvalidReason] = useState<"default" | "missing-key">("default");
     const [payload, setPayload] = useState<SharePayload | null>(initialPayload ?? null);
     const [isImporting, setIsImporting] = useState(false);
     const [mounted, setMounted] = useState(false);
@@ -62,11 +75,35 @@ export function ViewClient({ initialPayload }: { initialPayload?: SharePayload |
     }, [isPrefsOpen, updatePrefsCoords]);
 
     useEffect(() => {
-        if (initialPayload !== undefined) return;
         let cancelled = false;
+
+        if (encryptedEnvelope) {
+            const key = extractShareKeyFromHash(window.location.hash);
+            if (!key) {
+                setInvalidReason("missing-key");
+                setStatus("invalid");
+                return;
+            }
+            decryptShareEnvelope(encryptedEnvelope, key).then((decoded) => {
+                if (cancelled) return;
+                if (!decoded) {
+                    setInvalidReason("default");
+                    setStatus("invalid");
+                    return;
+                }
+                setPayload(decoded);
+                setStatus("ready");
+            });
+            return () => {
+                cancelled = true;
+            };
+        }
+
+        if (initialPayload !== undefined) return;
         const hash = window.location.hash;
         const match = hash.match(/s=([^&]+)/);
         if (!match?.[1]) {
+            setInvalidReason("default");
             setStatus("invalid");
             return;
         }
@@ -74,12 +111,14 @@ export function ViewClient({ initialPayload }: { initialPayload?: SharePayload |
         try {
             encodedParam = decodeURIComponent(match[1]);
         } catch {
+            setInvalidReason("default");
             setStatus("invalid");
             return;
         }
         decodeSharePayload(encodedParam).then((decoded) => {
             if (cancelled) return;
             if (!decoded) {
+                setInvalidReason("default");
                 setStatus("invalid");
                 return;
             }
@@ -89,7 +128,7 @@ export function ViewClient({ initialPayload }: { initialPayload?: SharePayload |
         return () => {
             cancelled = true;
         };
-    }, [initialPayload]);
+    }, [initialPayload, encryptedEnvelope]);
 
     const planClasses = useMemo(() => {
         if (!payload || payload.t !== "plan") return [];
@@ -195,12 +234,18 @@ export function ViewClient({ initialPayload }: { initialPayload?: SharePayload |
                         <BrandLogo height={38} />
                     </div>
                     <h1 className="text-xl font-semibold text-[#141413] dark:text-[#f4f4f6]">
-                        {language === "id" ? "Link jadwal tidak valid atau rusak" : "Invalid or broken schedule link"}
+                        {invalidReason === "missing-key"
+                            ? (language === "id" ? "Kunci dekripsi link tidak lengkap" : "Missing decryption key in link")
+                            : (language === "id" ? "Link jadwal tidak valid atau rusak" : "Invalid or broken schedule link")}
                     </h1>
                     <p className="text-sm text-[#6e6e77] dark:text-[#a1a1aa]">
-                        {language === "id"
-                            ? "Pastikan seluruh tautan tersalin utuh, atau buat jadwalmu sendiri di KRSlab."
-                            : "Make sure the full URL was copied, or start your own schedule in KRSlab."}
+                        {invalidReason === "missing-key"
+                            ? (language === "id"
+                                ? "Jadwal ini terenkripsi end-to-end dan butuh link utuh termasuk bagian #k=... Minta pengirim menyalin seluruh URL."
+                                : "This schedule is end-to-end encrypted and needs the full link including #k=... Ask the sender to copy the complete URL.")
+                            : (language === "id"
+                                ? "Pastikan seluruh tautan tersalin utuh, atau buat jadwalmu sendiri di KRSlab."
+                                : "Make sure the full URL was copied, or start your own schedule in KRSlab.")}
                     </p>
                     <Link
                         href="/"

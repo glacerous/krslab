@@ -43,6 +43,7 @@ import {
     BookOpen,
     Share2,
     Link2,
+    Lock,
     Upload
 } from "lucide-react";
 import { createPortal } from "react-dom";
@@ -2721,6 +2722,14 @@ function WorkspaceContent() {
                                 <Link2 className="w-3 h-3 text-[#5b82a6] dark:text-[#7dd3fc] shrink-0" />
                                 <span>{language === "id" ? "Salin Link Transfer" : "Copy Transfer Link"}</span>
                             </button>
+                            <div className="flex items-start gap-1.5 text-[10px] leading-snug text-[#6e6e77] dark:text-[#a1a1aa]">
+                                <Lock className="w-3 h-3 shrink-0 mt-0.5 text-[#5b82a6] dark:text-[#7dd3fc]" />
+                                <span>
+                                    {language === "id"
+                                        ? "Link transfer terenkripsi end-to-end & otomatis hapus dalam 180 hari."
+                                        : "Transfer links are end-to-end encrypted & auto-expire in 180 days."}
+                                </span>
+                            </div>
                             <div className="grid grid-cols-2 gap-1.5">
                                 <button
                                     type="button"
@@ -3007,6 +3016,14 @@ function WorkspaceContent() {
                                 </div>
                             </div>
                         </button>
+                        <div className="px-2.5 pt-1.5 pb-0.5 flex items-start gap-1.5 text-[10.5px] leading-snug text-[#6e6e77] dark:text-[#a1a1aa]">
+                            <Lock className="w-3 h-3 shrink-0 mt-0.5 text-[#5b82a6] dark:text-[#7dd3fc]" />
+                            <span>
+                                {language === "id"
+                                    ? "Link terenkripsi end-to-end di browser kamu (server tak bisa membacanya) & hangus dalam 180 hari."
+                                    : "Links are end-to-end encrypted in your browser (server can't read them) & expire in 180 days."}
+                            </span>
+                        </div>
                         <div className="border-t border-[#e6e6e3] dark:border-[#2e2e34] my-1.5" />
                         <button
                             type="button"

@@ -12,12 +12,12 @@ Open-source university course (KRS) schedule planner built and tested for **BIMA
 
 1. **Local-first workspace:** Course sources, plans, locked sections, and solver rules live in browser `localStorage` via Zustand (`apps/web/src/lib/store.ts`). No account is required.
 2. **Client-side parser & solver (`@krs/engine`):** Table parsing, clash detection, and schedule generation run directly in the browser (`packages/engine/src`).
-3. **Link sharing (`/v/[id]` & `/view`):** Clicking **Bagikan -> Salin Link Jadwal** (*Share -> Copy Schedule Link*) compresses the plan with `deflate-raw` and stores it in Upstash Redis (`POST /api/share`) to return a short `/v/<id>` URL. If Redis is not configured, it falls back to a self-contained `/view#s=...` URL.
+3. **Encrypted link sharing (`/v/[id]` & `/view`):** Clicking **Bagikan -> Salin Link Jadwal** (*Share -> Copy Schedule Link*) compresses the plan with `deflate-raw`, encrypts it in the browser with `AES-256-GCM`, and uploads only the ciphertext (`v: 2`) to Upstash Redis (`POST /api/share`). The decryption key stays solely in the `#k=...` URL fragment (never sent to the server), and shared records auto-expire after **180 days**. Existing legacy unencrypted `/v/[id]` links remain readable for backward compatibility. If Redis or Web Crypto is not available, sharing falls back to a self-contained `/view#s=...` URL.
 
 ## Design choices & current limits
 
 - **No account required:** Course data stays in browser `localStorage` so students can plan immediately without signing up. Moving between devices uses share links.
-- **Hardened share API:** `POST /api/share` validates payload schemas, caps UTF-8 body size at 256 KB, rate-limits by hashed IP (20 req/min via Redis), and caps decompression at 2 MB on decode.
+- **Hardened encrypted share API:** `POST /api/share` accepts only canonical `v: 2` `AES-256-GCM` ciphertext envelopes (rejects plaintext payloads and extra keys), caps UTF-8 body size at 256 KB, rate-limits by hashed IP (20 req/min via Redis), expires links after 180 days, and caps decompression at 2 MB on decode.
 - **Paste-only (no live portal sync):** Always make sure the schedule on your campus portal (BIMA / SIMASTER / SIAKAD) is the latest version before copying — KRSlab only reads what you paste.
 - **Known parser limits:** Campus portals change HTML table layouts often. Heavily merged cells or unusual multi-row schedules may need manual edits or a parser fix (report samples via GitHub Issues).
 

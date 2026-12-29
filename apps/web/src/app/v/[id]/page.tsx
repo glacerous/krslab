@@ -2,24 +2,39 @@ import { cache } from "react";
 import type { Metadata } from "next";
 import { ViewClient } from "@/app/view/ViewClient";
 import { getShareRecord } from "@/lib/redis";
-import { isValidSharePayload, type SharePayload } from "@/lib/share";
+import {
+    isValidEncryptedShareEnvelope,
+    isValidSharePayload,
+    type EncryptedShareEnvelope,
+    type SharePayload
+} from "@/lib/share";
 
-const loadSharePayload = cache(async (id: string): Promise<SharePayload | null> => {
+type LoadedShareRecord =
+    | { kind: "encrypted"; envelope: EncryptedShareEnvelope }
+    | { kind: "plain"; payload: SharePayload };
+
+const loadShareRecord = cache(async (id: string): Promise<LoadedShareRecord | null> => {
     if (!id || !/^[A-Za-z0-9_-]{4,32}$/.test(id)) return null;
     const raw = await getShareRecord(id);
     if (!raw) return null;
     try {
         const parsed: unknown = JSON.parse(raw);
-        return isValidSharePayload(parsed) ? parsed : null;
+        if (isValidEncryptedShareEnvelope(parsed)) {
+            return { kind: "encrypted", envelope: parsed };
+        }
+        if (isValidSharePayload(parsed)) {
+            return { kind: "plain", payload: parsed };
+        }
+        return null;
     } catch {
         return null;
     }
 });
 
 export async function generateMetadata({ params }: { params: { id: string } }): Promise<Metadata> {
-    const payload = await loadSharePayload(params.id);
+    const record = await loadShareRecord(params.id);
 
-    if (!payload) {
+    if (!record || record.kind === "encrypted") {
         return {
             title: "Jadwal KRS | KRSlab",
             description: "Lihat jadwal kuliah mingguan atau salin ke ruang kerjamu di KRSlab.",
@@ -39,6 +54,8 @@ export async function generateMetadata({ params }: { params: { id: string } }): 
             }
         };
     }
+
+    const payload = record.payload;
 
     if (payload.t === "catalog") {
         const totalClasses = payload.subjects.reduce((sum, s) => sum + (s.classes?.length || 0), 0);
@@ -112,6 +129,9 @@ export async function generateMetadata({ params }: { params: { id: string } }): 
 }
 
 export default async function ShortSharePage({ params }: { params: { id: string } }) {
-    const payload = await loadSharePayload(params.id);
-    return <ViewClient initialPayload={payload} />;
+    const record = await loadShareRecord(params.id);
+    if (record?.kind === "encrypted") {
+        return <ViewClient encryptedEnvelope={record.envelope} />;
+    }
+    return <ViewClient initialPayload={record?.kind === "plain" ? record.payload : null} />;
 }
